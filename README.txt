@@ -1,4 +1,4 @@
-Papaya Jotter 0.746 release folder
+Papaya Jotter 0.747 release folder
 ========================
 Upload the WHOLE folder to one place on the school web server (it must be https), for example https://papaya.yourschool.example/
   index.html            Papaya Jotter itself
