@@ -7,7 +7,7 @@
 #splash{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f1f4f7;color:#1b3a63;font:600 22px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:opacity .3s ease}
 :root[data-theme="dark"] #splash{background:#10151a;color:#cfe0f5}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #splash{background:#10151a;color:#cfe0f5}}
 #splash svg{width:96px;height:96px;animation:splashpop .9s ease-in-out infinite alternate}#splash i{display:block;box-sizing:border-box;width:36px;height:36px;border:3px solid rgba(127,127,127,.28);border-top-color:#e9962b;border-radius:50%;font-style:normal;animation:splashspin .8s linear infinite;will-change:transform}
-#splash.out{opacity:0;pointer-events:none}@keyframes splashpop{from{transform:scale(.94)}to{transform:scale(1.04)}}@keyframes splashspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#splash i{animation:splashspin .8s linear infinite!important}}#splash.out{opacity:0;pointer-events:none}@keyframes splashpop{from{transform:scale(.94)}to{transform:scale(1.04)}}@keyframes splashspin{to{transform:rotate(360deg)}}
 
 body.jotter #titlebar,body.jotter #menubar,body.jotter #rail,body.jotter #panel,body.jotter #selbar,body.jotter #stage2,body.jotter #txtwrap,body.jotter .gR,body.jotter .gA,
 body.jotter #paste,body.jotter [data-click=del],body.jotter #tblb,body.jotter #padd,body.jotter #pdel,body.jotter #save,body.jotter #toolbar label[data-i=open],body.jotter #measb,body.jotter #pres,body.jotter #dualb,body.jotter #shp,body.jotter #toolbar label[data-i=fill],body.jotter #addt,body.jotter #lineb,body.jotter #galb,body.jotter #objopts{display:none!important}
@@ -1659,7 +1659,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.747',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.748',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
