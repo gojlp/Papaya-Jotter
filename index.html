@@ -177,7 +177,7 @@ body.present #stage svg{flex:none}
 .sw{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid var(--line)}
 
 /* status bar and presenting */
-.grp:has(>#tpan){grid-template-rows:1fr}#toolbar #tpan.tall{height:auto}#tpan{display:none;align-items:center;justify-content:center;width:46px;height:100%;margin:0;border:0;border-radius:0;background:var(--panel);color:var(--ink,inherit);cursor:pointer;padding:0}body.touchy #tpan{display:inline-flex}#tpan[aria-pressed=true]{background:#1a73c8;color:#fff;border-color:#1a73c8}
+.grp:has(>#tpan){grid-template-rows:1fr}#toolbar #tpan.tall{height:auto}#tpan{display:none;align-items:center;justify-content:center;width:46px;height:100%;margin:0;border:0;border-radius:0;background:var(--cell);color:var(--navy);cursor:pointer;padding:0}#tpan svg{width:32px;height:32px}body.touchy #tpan{display:inline-flex}#tpan[aria-pressed=true]{background:#1a73c8;color:#fff;border-color:#1a73c8}
 #toolbar .grp>*{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tbdrag{outline:2px dashed #1a73c8;outline-offset:-2px;opacity:.55}body.tbdragging #toolbar{cursor:grabbing}
 #sbhot{display:none}body.sbauto #sbhot{display:block;position:fixed;left:0;right:0;bottom:0;height:6px;z-index:59}body.sbauto #statusbar{position:fixed;left:0;right:0;bottom:0;z-index:60;transform:translateY(100%);transition:transform .4s cubic-bezier(.4,0,.2,1) .3s}body.sbauto #statusbar:hover,body.sbauto.sbshow #statusbar,body.sbauto #sbhot:hover+#statusbar{transform:none;transition-delay:0s;transition-duration:.35s}@media (prefers-reduced-motion:reduce){body.sbauto #statusbar{transition:none}}
 #statusbar{flex:none;display:flex;gap:12px;justify-content:space-between;padding:4px 12px;font-size:13px;color:var(--mute);background:var(--panel);border-top:1px solid var(--line)}
@@ -1652,7 +1652,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.739',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.740',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -3357,6 +3357,10 @@ setTimeout(function(){if(window.showDirectoryPicker)gfResume(false)},800);
   var st=$('stage'),pan=null,panMoved=false,ic=document.querySelector('#titlebar .appicon');
   ['penopts','hlopts','erbar','spbar'].forEach(function(i){var o=$(i);if(o&&$('work'))$('work').appendChild(o)});
   (function(){var h=$('hl'),pn=$('pen');if(h&&pn&&h.parentNode===pn.parentNode)h.parentNode.insertBefore(pn,h)})();
+  /* the hand is the 'move the page with a finger' tool: it looks pressed whenever Select/touch mode is the current tool */
+  (function(){var hb=$('tpan');if(!hb)return;function lit(on){hb.setAttribute('aria-pressed',on?'true':'false')}lit(true);
+    hb.onclick=function(){document.body.classList.add('tpan');setTool('select');AUTO=TP.auto;try{autoUi()}catch(e){}lit(true);say('Touch: drag the page to move it, pinch to zoom.')};
+    ['tsel','pen','hl','era'].forEach(function(id){var x=$(id);if(x)x.addEventListener('click',function(){lit(id==='tsel')})})})();
   var tbr=$('toolbar'),jf=document.createElement('div');jf.className='grp';jf.id='jfile';jf.style.cssText='grid-auto-flow:column;grid-auto-columns:62px';
   jf.innerHTML='<button type="button" class="tb" id="jopen" title="Open the lesson your teacher gave you"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Open</button><button type="button" class="tb" id="jpdf" title="Save my marked-up pages as a PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 14h6M9 17h6"/></svg>Save PDF</button>';
   tbr.insertBefore(jf,tbr.firstChild);
