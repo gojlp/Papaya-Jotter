@@ -636,7 +636,7 @@ function ulRender(sv){
       var l=document.createElementNS(NSs,'line');l.setAttribute('x1',p1.x+(p2.x-p1.x)*rn[0]);l.setAttribute('y1',p1.y+(p2.y-p1.y)*rn[0]);l.setAttribute('x2',p1.x+(p2.x-p1.x)*rn[1]);l.setAttribute('y2',p1.y+(p2.y-p1.y)*rn[1]);
       l.setAttribute('stroke',t.getAttribute('fill')||'#000');l.setAttribute('stroke-width',Math.max(.8,fs*.085*Math.hypot(M.a,M.b)));g.appendChild(l)})})}catch(e){}}
   g=mlRender(sv,g,NSs);spAnchor(sv);
-  if(g)sv.appendChild(g);
+  if(g){var sl=sv.querySelector('#__sel');if(sl)sv.insertBefore(g,sl);else sv.appendChild(g)}
   if(o)o.observe(sv,{subtree:true,attributes:true,childList:true,characterData:true})}
 /* the original app's maths shape labels: the file only says showSideLength, showVertex, showInteriorAngle or shapeDivisionLabel="n" and the original app draws the rest, so draw them here, display-only, in the same layer as the underlines (never saved). Sizes and colours measured from the original app. */
 function mlPts(el){var t=el.tagName;
@@ -795,11 +795,11 @@ function drawSel(){
   function c(x,y){var q=svg.createSVGPoint();q.x=x;q.y=y;return q.matrixTransform(inv)}
   var a=c(r.left,r.top),b=c(r.right,r.bottom),g=document.createElementNS(NS,'g');g.id='__sel';
   var rc=document.createElementNS(NS,'rect');
-  [['x',a.x],['y',a.y],['width',b.x-a.x],['height',b.y-a.y],['fill','none'],['stroke','#1a73c8'],['stroke-width',2/k],['stroke-dasharray',sel.tagName==='text'?'none':(6/k)+' '+(4/k)],['pointer-events','none']].forEach(function(v){rc.setAttribute(v[0],v[1])});
+  [['x',a.x],['y',a.y],['width',b.x-a.x],['height',b.y-a.y],['fill','none'],['stroke','#1a73c8'],['stroke-width',2/k],['stroke-dasharray','none'],['pointer-events','none']].forEach(function(v){rc.setAttribute(v[0],v[1])});
   g.appendChild(rc);
   if(resizable(sel)){var h=document.createElementNS(NS,'circle');
-    [['cx',b.x],['cy',b.y],['r',11/k],['fill','#1a73c8'],['stroke','#fff'],['stroke-width',2/k],['data-h','1']].forEach(function(v){h.setAttribute(v[0],v[1])});g.appendChild(h)}
-  if(sel.getAttribute('locked'))lockHandles(g,k,a,b);else if(sel.tagName==='text')textHandles(g,k);else objHandles(g,k,a,b);svg.appendChild(g);
+    [['cx',b.x],['cy',b.y],['r',8/k],['fill','#bfe3ff'],['stroke','#1a73c8'],['stroke-width',2/k],['data-h','1']].forEach(function(v){h.setAttribute(v[0],v[1])});g.appendChild(h)}
+  if(sel.getAttribute('locked'))lockHandles(g,k,a,b);else if(sel.tagName==='text')textHandles(g,k);else objHandles(g,k,a,b);svg.appendChild(g);var uf=svg.querySelector('#__ulf');if(uf)svg.appendChild(uf);
 }
 function top(t){while(t&&t!==svg){var p=t.parentNode;if(p&&p.getAttribute&&p.getAttribute('class')==='foreground')return t;t=p}return null}
 function shift(tr,dx,dy){tr=tr||'';var m=/^\s*translate\(\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)\s*\)/.exec(tr);
@@ -1659,7 +1659,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.748',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.750',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -3163,11 +3163,11 @@ function objHandles(g,k,a,b){
   if(sel.getAttribute('locked'))return;
   var C='#1a73c8';
   function set(n,at){at.forEach(function(v){n.setAttribute(v[0],v[1])});return n}
-  var cx=(a.x+b.x)/2,ry=a.y-34/k;
+  var cx=(a.x+b.x)/2,ry=a.y-30/k;
   if(typeof isCloner==='function'&&isCloner(sel)){var cb=document.createElementNS(NS,'text');cb.setAttribute('x',a.x-6/k);cb.setAttribute('y',a.y-6/k);cb.setAttribute('font-size',22/k);cb.setAttribute('font-family','Arial');cb.setAttribute('fill','#1a73c8');cb.setAttribute('font-weight','bold');cb.setAttribute('pointer-events','none');cb.textContent='∞';g.appendChild(cb)}
   g.appendChild(set(document.createElementNS(NS,'line'),[['x1',cx],['y1',a.y],['x2',cx],['y2',ry],['stroke',C],['stroke-width',1.5/k],['pointer-events','none']]));
-  var r=set(document.createElementNS(NS,'circle'),[['cx',cx],['cy',ry],['r',9/k],['fill','#bfe3ff'],['stroke',C],['stroke-width',2/k],['data-o','rot']]);r.style.cursor='grab';g.appendChild(r);
-  if(!resizable(sel)){var s=set(document.createElementNS(NS,'circle'),[['cx',b.x],['cy',b.y],['r',10/k],['fill','#bfe3ff'],['stroke',C],['stroke-width',2/k],['data-o','sc']]);s.style.cursor='nwse-resize';g.appendChild(s)}
+  var r=set(document.createElementNS(NS,'circle'),[['cx',cx],['cy',ry],['r',8/k],['fill','#bfe3ff'],['stroke',C],['stroke-width',2/k],['data-o','rot']]);r.style.cursor='grab';g.appendChild(r);
+  if(!resizable(sel)){var s=set(document.createElementNS(NS,'circle'),[['cx',b.x],['cy',b.y],['r',8/k],['fill','#bfe3ff'],['stroke',C],['stroke-width',2/k],['data-o','sc']]);s.style.cursor='nwse-resize';g.appendChild(s)}
   var w=22/k,bx=b.x+10/k,by=a.y;if(bx+w>svg.viewBox.baseVal.width)bx=a.x-w-10/k;
   if(isTable(sel)){bx=b.x-w;by=a.y-w-6/k;var mv=22/k,mx=a.x,my=by;
     g.appendChild(set(document.createElementNS(NS,'rect'),[['x',mx],['y',my],['width',mv],['height',mv],['rx',3/k],['fill','#eef1f4'],['stroke','#8a949e'],['stroke-width',1/k],['data-o','move'],['style','cursor:move']]));
