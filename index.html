@@ -803,8 +803,9 @@ function drawSel(){
   var rc=document.createElementNS(NS,'rect');
   [['x',a.x],['y',a.y],['width',b.x-a.x],['height',b.y-a.y],['fill','none'],['stroke','#1a73c8'],['stroke-width',2/k],['stroke-dasharray','none'],['pointer-events','none']].forEach(function(v){rc.setAttribute(v[0],v[1])});
   g.appendChild(rc);
-  if(resizable(sel)){var h=document.createElementNS(NS,'circle');
-    [['cx',b.x],['cy',b.y],['r',8/k],['fill','#bfe3ff'],['stroke','#1a73c8'],['stroke-width',2/k],['data-h','1']].forEach(function(v){h.setAttribute(v[0],v[1])});g.appendChild(h)}
+  if(resizable(sel)){var mx=(a.x+b.x)/2,my=(a.y+b.y)/2,CUR={nw:'nwse',se:'nwse',ne:'nesw',sw:'nesw',n:'ns',s:'ns',e:'ew',w:'ew'},HP=[['nw',a.x,a.y],['n',mx,a.y],['ne',b.x,a.y],['e',b.x,my],['se',b.x,b.y],['s',mx,b.y],['sw',a.x,b.y],['w',a.x,my]];
+    HP.forEach(function(q){if(sel.tagName==='line'&&q[0].length===1)return;var h=document.createElementNS(NS,'circle');
+      [['cx',q[1]],['cy',q[2]],['r',(q[0].length===2?8:6.5)/k],['fill','#bfe3ff'],['stroke','#1a73c8'],['stroke-width',2/k],['data-h',q[0]]].forEach(function(v){h.setAttribute(v[0],v[1])});h.style.cursor=CUR[q[0]]+'-resize';g.appendChild(h)})}
   if(sel.getAttribute('locked'))lockHandles(g,k,a,b);else if(sel.tagName==='text')textHandles(g,k);else objHandles(g,k,a,b);svg.appendChild(g);var uf=svg.querySelector('#__ulf');if(uf)svg.appendChild(uf);
 }
 var LOCKS={full:'30',move:'28',v:'156',h:'92'};
@@ -828,7 +829,8 @@ function down(e){if(palmish(e)){e.preventDefault();return}var lk=e.target.closes
   if(penOn&&edgeDown(e))return;if(tableDown(e))return;if(frameHit(e))return;if(penOn){snap();var q=pt(e),el=mk('polyline',{'data-pupil':'1',fill:'none',OrigWidth:hlOn?HLS.w:$('pw').value,stroke:hlOn?HLS.col:$('pcol').value,'stroke-width':hlOn?HLS.w:$('pw').value,opacity:hlOn?'0.5':null,hilighter:hlOn?'1':null,style:hlOn?HLST:null,'stroke-linecap':'round','stroke-linejoin':'round',points:q.x.toFixed(2)+','+q.y.toFixed(2)+' '+q.x.toFixed(2)+','+q.y.toFixed(2)+' '});
     (svg.querySelector('g.foreground')||svg).appendChild(el);if(!hlOn&&penKind!=='pen')el.setAttribute('data-fade','1');drag={mode:'pen',el:el,d:q.x.toFixed(2)+','+q.y.toFixed(2)+' ',moved:true};sel=null;svg.setPointerCapture(e.pointerId);drawSel();ui();return}
   if(mDown(e))return;if(e.target.getAttribute&&e.target.getAttribute('data-h')){
-    var bb=sel.getBBox();drag={mode:'size',s:pt(e),bb:bb,d:sel.getAttribute(sel.tagName==='polyline'?'points':'d'),w:sel.getAttribute('width'),h:sel.getAttribute('height'),l:['x1','y1','x2','y2'].map(function(a){return parseFloat(sel.getAttribute(a))}),moved:false};
+    var bb=sel.getBBox(),hn=e.target.getAttribute('data-h'),inv=sel.getScreenCTM().inverse(),ls=function(x,y){var q=svg.createSVGPoint();q.x=x;q.y=y;return q.matrixTransform(inv)},hs=svg.getScreenCTM(),hq=svg.createSVGPoint();hq.x=+e.target.getAttribute('cx');hq.y=+e.target.getAttribute('cy');hq=hq.matrixTransform(hs);var hl=ls(hq.x,hq.y),bw0=bb.width||1,bh0=bb.height||1,fx=(hl.x-(bb.x+bb.width/2))/(bw0/2),fy=(hl.y-(bb.y+bb.height/2))/(bh0/2);fx=fx>.5?1:fx<-.5?-1:0;fy=fy>.5?1:fy<-.5?-1:0;if(!fx&&!fy)fx=fy=1;
+    drag={mode:'size',s:pt(e),bb:bb,inv:inv,l0:ls(e.clientX,e.clientY),fx:fx,fy:fy,corner:hn.length===2,d:sel.getAttribute(sel.tagName==='polyline'?'points':'d'),w:sel.getAttribute('width'),h:sel.getAttribute('height'),l:['x1','y1','x2','y2'].map(function(a){return parseFloat(sel.getAttribute(a))}),moved:false};
   }else{
     var t=topE(e);if(e.pointerType==='touch'&&!(AUTO&&TP.auto)&&(t!==sel||!t)){drag={mode:'scroll',y:e.clientY,st:$('stage').scrollTop,tap:t,moved:false};svg.setPointerCapture(e.pointerId);return}sel=t;
     if(!t){drawSel();ui();return}
@@ -850,11 +852,14 @@ function move(e){if(drag&&drag.mode==='tres'){tblResizeMove(e);return}if(drag&&d
   if(drag.mode==='move'&&!drag.cl&&isCloner(sel)){drag.cl=1;cloneDrag()}
   if(drag.mode==='move')sel.setAttribute('transform',shift(drag.tr,dx,dy));
   else{
-    var bw=drag.bb.width||1,s=Math.max(.05,(bw+dx)/bw);
-    if(sel.tagName==='image'){sel.setAttribute('width',(parseFloat(drag.w)*s));sel.setAttribute('height',(parseFloat(drag.h)*s))}
-    else if(sel.tagName==='line'){var L=drag.l;sel.setAttribute('x2',L[0]+(L[2]-L[0])*s);sel.setAttribute('y2',L[1]+(L[3]-L[1])*s)}
-    else{var n=0,x0=drag.bb.x,y0=drag.bb.y;
-      sel.setAttribute(sel.tagName==='polyline'?'points':'d',drag.d.replace(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi,function(v){var o=n++%2?y0+(v-y0)*s:x0+(v-x0)*s;return Math.round(o*1e4)/1e4}))}
+    var B=drag.bb,bw=B.width||1,bh=B.height||1,q0=svg.createSVGPoint();q0.x=e.clientX;q0.y=e.clientY;var lp=q0.matrixTransform(drag.inv),ex=lp.x-drag.l0.x,ey=lp.y-drag.l0.y,L=B.x,R=B.x+B.width,T=B.y,Bt=B.y+B.height;
+    if(drag.fx>0)R+=ex;else if(drag.fx<0)L+=ex;if(drag.fy>0)Bt+=ey;else if(drag.fy<0)T+=ey;
+    var nw=Math.max(4,R-L),nh=Math.max(4,Bt-T),sx=drag.fx?nw/bw:1,sy=drag.fy?nh/bh:1;
+    if(drag.corner&&(sel.tagName==='image'||e.shiftKey)){var u=Math.abs(sx-1)>=Math.abs(sy-1)?sx:sy;sx=sy=Math.max(.02,u)}
+    var ax=drag.fx>0?B.x:drag.fx<0?B.x+B.width:0,ay=drag.fy>0?B.y:drag.fy<0?B.y+B.height:0,X=function(v){return ax+(v-ax)*sx},Y=function(v){return ay+(v-ay)*sy};
+    if(sel.tagName==='image'){var ix=parseFloat(sel.getAttribute('x'))||0,iy=parseFloat(sel.getAttribute('y'))||0;sel.setAttribute('x',X(ix));sel.setAttribute('y',Y(iy));sel.setAttribute('width',parseFloat(drag.w)*sx);sel.setAttribute('height',parseFloat(drag.h)*sy)}
+    else if(sel.tagName==='line'){var Q=drag.l;sel.setAttribute('x1',X(Q[0]));sel.setAttribute('y1',Y(Q[1]));sel.setAttribute('x2',X(Q[2]));sel.setAttribute('y2',Y(Q[3]))}
+    else{var n=0;sel.setAttribute(sel.tagName==='polyline'?'points':'d',drag.d.replace(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi,function(v){var o=n++%2?Y(+v):X(+v);return Math.round(o*1e4)/1e4}))}
   }
   drawSel();
 }
@@ -1675,7 +1680,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.758',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.759',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -4394,7 +4399,8 @@ function blankPageObj(){var vb=svg?svg.viewBox.baseVal:{width:800,height:600},W=
   return {path:nextPath(),map:{},undo:[],w:W,h:H,str:'<svg xmlns="'+NS+'" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" canvas_bounds="0,0,'+W+','+H+'" shadetype="0"><g class="foreground"/></svg>'}}
 function insertPageAt(i,p){pages.splice(i,0,p);cur=i;setPages()}
 function pgBlank(i,after){if(!pages.length)return;pageSnap();insertPageAt(after?i+1:i,blankPageObj())}
-function pgName(p){var m=p&&p.str?/^\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>\s*<title\b[^>]*>([^<]*)<\/title>/.exec(p.str):null;return m?m[1].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&').trim():''}
+/* SMART's automatic page names are timestamps like "Sep 7-16:04"; only names someone typed are shown */
+function pgName(p){var m=p&&p.str?/^\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>\s*<title\b[^>]*>([^<]*)<\/title>/.exec(p.str):null;var n=m?m[1].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&').trim():'';return /^[A-Z][a-z]{2} \d{1,2}-\d{1,2}:\d{2}$/.test(n)?'':n}
 function pgSetName(i,name){var p=pages[i];if(!p)return;if(svg)commit();name=String(name||'').trim();if(name===pgName(p))return;pageSnap();var esc=name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),str=p.str,re=/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>\s*)<title\b[^>]*>[^<]*<\/title>/;
   if(re.test(str))str=name?str.replace(re,function(a,h){return h+'<title>'+esc+'</title>'}):str.replace(re,function(a,h){return h});
   else if(name)str=str.replace(/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>)/,function(a){return a+'<title>'+esc+'</title>'});
