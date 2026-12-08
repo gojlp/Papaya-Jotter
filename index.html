@@ -513,24 +513,28 @@ function resolve(base,href){
 }
 async function load(file){
   say('Reading '+file.name+'…');
-  try{zip=await JSZip.loadAsync(file)}catch(e){say('This file is not a zip archive, so it is not a supported .notebook file.');return}
-  fname=file.name.replace(/\.[^.]*$/,'');saveHandle=null;
-  var names=Object.keys(zip.files).filter(function(n){return !zip.files[n].dir});
-  var lower={};names.forEach(function(n){lower[n.toLowerCase()]=n});zip._lower=lower;
+  /* read the new file completely before touching the open lesson: if it turns out to be unusable, the open lesson (and the pictures it needs) stays as it was */
+  var z;try{z=await JSZip.loadAsync(file)}catch(e){say('This file is not a zip archive, so it is not a supported .notebook file.');return}
+  var names=Object.keys(z.files).filter(function(n){return !z.files[n].dir});
+  var lower={};names.forEach(function(n){lower[n.toLowerCase()]=n});z._lower=lower;
   var list=[],mf=lower['imsmanifest.xml'];
   if(mf){
-    var xml=await zip.file(mf).async('string'),re=/href\s*=\s*"([^"]+\.svg)"/gi,m;
+    var xml=await z.file(mf).async('string'),re=/href\s*=\s*"([^"]+\.svg)"/gi,m;
     while((m=re.exec(xml))){var p=lower[resolve(mf,m[1]).toLowerCase()];if(p&&list.indexOf(p)<0&&!/^images\//i.test(p))list.push(p)}
   }
   if(!list.length){
     list=names.filter(function(n){return /(^|\/)page\d+\.svg$/i.test(n)});
     list.sort(function(a,b){return parseInt(a.match(/(\d+)\.svg/i)[1])-parseInt(b.match(/(\d+)\.svg/i)[1])});
   }
+  if(!list.length){say('No pages found in '+file.name+', so it was not opened.'+(pages.length?' Your open lesson is unchanged.':''));return}
+  var OLD={zip:zip,fname:fname,saveHandle:saveHandle,newImgs:newImgs,gone:gone,IC:IC,dirty:dirty};
+  zip=z;fname=file.name.replace(/\.[^.]*$/,'');saveHandle=null;
   newImgs=[];gone=[];IC={};dirty=false;$('raw').disabled=false;
   $('info').textContent=names.map(function(n){return n+'  ('+zip.files[n]._data.uncompressedSize+' bytes)'}).join('\n');$('attlist').textContent=$('info').textContent;
-  if(!list.length){say('No SVG pages found. Open Contents to see the archive.');return}
-  pages=[];svg=null;sel=null;
-  for(var i=0;i<list.length;i++){say('Reading page '+(i+1)+' of '+list.length+'…');pages.push(await buildPage(list[i]))}
+  var np=[];
+  try{for(var i=0;i<list.length;i++){say('Reading page '+(i+1)+' of '+list.length+'…');np.push(await buildPage(list[i]))}}
+  catch(e){zip=OLD.zip;fname=OLD.fname;saveHandle=OLD.saveHandle;newImgs=OLD.newImgs;gone=OLD.gone;IC=OLD.IC;dirty=OLD.dirty;say('Could not read '+file.name+' ('+(e&&e.message||e)+').'+(pages.length?' Your open lesson is unchanged.':''));return}
+  pages=np;svg=null;sel=null;
   cur=0;buildThumbs();show(0);$('save').disabled=false;
   say(pages.length+' page'+(pages.length===1?'':'s')+' loaded.');
 }
@@ -542,6 +546,10 @@ async function buildPage(path){
   var root=doc.documentElement,w=parseFloat(root.getAttribute('width')),h=parseFloat(root.getAttribute('height'));
   if(!(w>0))w=1024;if(!(h>0))h=768;var cbv=(root.getAttribute('canvas_bounds')||'').split(',').map(parseFloat);if(cbv.length===4&&cbv[2]-cbv[0]>0&&cbv[3]-cbv[1]>0){var aw=parseFloat(root.getAttribute('width')),ah=parseFloat(root.getAttribute('height')),cw=cbv[2]-cbv[0],ch=cbv[3]-cbv[1];w=(aw>0&&aw!==800)?Math.max(aw,cw):cw;h=(ah>0&&ah!==600)?Math.max(ah,ch):ch}
   var out=src.replace(/^\uFEFF/,'').replace(/<\?xml[^>]*\?>\s*/,'').replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi,'').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi,'');
+  /* a lesson cannot restyle Papaya itself or reach the internet: page <style> blocks go, and web addresses in page content are dropped (pictures inside the file are not affected) */
+  out=out.replace(/<style\b[\s\S]*?<\/style\s*>/gi,'').replace(/<style\b[^>]*\/>/gi,'')
+    .replace(/url\(\s*(['"]?)\s*(?:https?:|\/\/|ftp:)[^)]*\)/gi,'none')
+    .replace(/\s(?:xlink:)?href\s*=\s*("\s*(?:https?:|\/\/|ftp:|javascript:)[^"]*"|'\s*(?:https?:|\/\/|ftp:|javascript:)[^']*')/gi,'');
   out=out.replace(/<path\b(?![^>]*\sfill=)([^>]*\slineType=)/g,'<path fill="none"$1');var re=/xlink:href\s*=\s*"([^"]+)"/g,m,u={},map={};
   while((m=re.exec(out))){
     var hr=m[1];if(u[hr]!==undefined||/^data:/i.test(hr))continue;
@@ -1721,7 +1729,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.763',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.765',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
