@@ -1737,7 +1737,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.769',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.770',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -2015,6 +2015,8 @@ function tModel(el){
   var kids=Array.prototype.filter.call(el.children,function(c){return c.tagName==='tspan'});
   var paras=kids.length?kids.map(function(n){return {node:n,just:n.getAttribute('justification')||'left',L:[]}}):[{node:el,just:'left',L:[]}];
   all.forEach(function(l){var pi=0;for(var i=0;i<kids.length;i++)if(kids[i].contains(l)){pi=i;break}paras[pi].L.push(l)});
+  /* a line that ends with a SMART soft return (a deliberate line break inside a paragraph) starts a new line group, so it is not joined into the flowing text */
+  var np=[];paras.forEach(function(P){var cu={node:P.node,just:P.just,L:[]};np.push(cu);P.L.forEach(function(l,i){cu.L.push(l);if(l.getAttribute('append-soft-return')==='1'&&i<P.L.length-1){cu.soft=true;cu={node:P.node,just:P.just,L:[]};np.push(cu)}})});paras=np;
   var styles=[],skey={},xs=[],y0=null,lhs=[],anyAnchor=false;
   function sidx(l){var s={fs:parseFloat(upAttr(l,'font-size',el))||16,ff:upAttr(l,'font-family',el)||'Arial',fw:upAttr(l,'font-weight',el)||'',fst:upAttr(l,'font-style',el)||'',td:upAttr(l,'text-decoration',el)||'',fill:upAttr(l,'fill',el)||'#000000'};
     s.k=JSON.stringify(s);if(skey[s.k]===undefined){skey[s.k]=styles.length;styles.push(s)}return skey[s.k]}
@@ -2027,7 +2029,7 @@ function tModel(el){
   var mfs=Math.max.apply(null,styles.map(function(s){return s.fs}).concat([16]));
   var lh=lhs.filter(function(d){return d>0.5}).sort(function(a,b){return a-b})[0]||mfs*1.25;
   var cnt={};paras.forEach(function(P){P.chars.forEach(function(c){if(c.c!==' ')cnt[c.s]=(cnt[c.s]||0)+1})});var ref=mfs,bestc=-1;styles.forEach(function(st,i){if((cnt[i]||0)>bestc){bestc=cnt[i]||0;ref=st.fs}});var lhr=lh/(ref||mfs);
-  var pgap=0;for(var i=0;i+1<paras.length;i++){if(paras[i].lastY!==null&&paras[i+1].firstY!==null){pgap=Math.max(0,paras[i+1].firstY-paras[i].lastY-lh);break}}
+  var pgap=0;for(var i=0;i+1<paras.length;i++){if(paras[i+1].node!==paras[i].node&&paras[i].lastY!==null&&paras[i+1].firstY!==null){pgap=Math.max(0,paras[i+1].firstY-paras[i].lastY-lh);break}}
   var dl=parseFloat(el.getAttribute('data-lx')),pad=dl>=0?dl:(anyAnchor||!xs.length?8:Math.min.apply(null,xs));
   return {el:el,paras:paras,styles:styles,leaves:all,y0:y0===null?mfs:y0,lh:lh,lhr:lhr,pgap:pgap,pad:pad,W:parseFloat(el.getAttribute('editwidth'))||tFrame(el).W,fw0:el.getAttribute('forcewidth')}}
 
@@ -2061,24 +2063,28 @@ function tLayout(m,W){var pad=m.pad,avail=Math.max(W-2*pad,24)-2,out=[],y=m.y0;
   (m.leaves||[]).forEach(function(l){if(l.parentNode)l.parentNode.removeChild(l)});
   /* the old line wrappers are now empty: remove them so the file has no stray empty <tspan/> (the original app can misplace such text) */
   m.paras.forEach(function(P){if(P.node===m.el||!P.L||!P.L.length)return;P.lw=true;
-    var ch=true;while(ch){ch=false;Array.prototype.slice.call(P.node.querySelectorAll('tspan')).forEach(function(w){if(!w.attributes.length&&!w.firstChild&&w.parentNode){w.parentNode.removeChild(w);ch=true}})}});
-  m.paras.forEach(function(P){tWrap(m,P.chars,avail).forEach(function(line){var mx=0;line.forEach(function(ch){if(ch.c!==' ')mx=Math.max(mx,m.styles[ch.s].fs)});var ex=Math.max(0,(m.lhr||0)*mx-m.lh);y+=ex;tLine(m,line,P,y,pad,avail,out);y+=m.lh});y+=m.pgap});
+    var ch=true;while(ch){ch=false;Array.prototype.slice.call(P.node.querySelectorAll('tspan')).forEach(function(w){if((!w.attributes.length||w.getAttribute('textLength')==='0.00')&&!w.firstChild&&w.parentNode){w.parentNode.removeChild(w);ch=true}})}});
+  m.paras.forEach(function(P,pi){var n0=out.length;tWrap(m,P.chars,avail).forEach(function(line){var mx=0;line.forEach(function(ch){if(ch.c!==' ')mx=Math.max(mx,m.styles[ch.s].fs)});var ex=Math.max(0,(m.lhr||0)*mx-m.lh);y+=ex;tLine(m,line,P,y,pad,avail,out);y+=m.lh});
+    if(P.soft&&out.length>n0)out[out.length-1].setAttribute('append-soft-return','1');
+    var nx=m.paras[pi+1];if(!(nx&&nx.node===P.node))y+=m.pgap});
   m.leaves=out;
   m.el.setAttribute('editwidth',String(Math.round(W)));m.el.setAttribute('forcewidth','1');m.el.setAttribute('editheight',String(Math.ceil(y-m.lh-m.pgap+m.lh*.4+4)));m.el.setAttribute('data-lx',String(m.pad))}
 
 /* replace the text but keep the formatting around the edit */
-function tFlat(m){var F=[];m.paras.forEach(function(P,i){P.chars.forEach(function(c){F.push(c)});if(i<m.paras.length-1)F.push({c:'\n',s:P.chars.length?P.chars[P.chars.length-1].s:0})});return F}
+function tFlat(m){var F=[];m.paras.forEach(function(P,i){P.chars.forEach(function(c){F.push(c)});if(i<m.paras.length-1)F.push({c:'\n',s:P.chars.length?P.chars[P.chars.length-1].s:0,soft:!!P.soft})});return F}
 function tText(m){return tFlat(m).map(function(c){return c.c}).join('')}
 function tSetText(m,txt){var F=tFlat(m),a=F.map(function(c){return c.c}).join(''),b=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
   var A=a.length,B=b.length,p=0,s=0;while(p<A&&p<B&&a[p]===b[p])p++;while(s<A-p&&s<B-p&&a[A-1-s]===b[B-1-s])s++;
   var st=p>0?F[p-1].s:(F.length?F[0].s:0),N=F.slice(0,p);for(var i=p;i<B-s;i++)N.push({c:b[i],s:st});N=N.concat(F.slice(A-s));
-  var groups=[[]];N.forEach(function(c){if(c.c==='\n')groups.push([]);else groups[groups.length-1].push(c)});
+  var groups=[[]],sb=[];N.forEach(function(c){if(c.c==='\n'){groups.push([]);sb.push(!!c.soft)}else groups[groups.length-1].push(c)});
   while(m.paras.length<groups.length){var last=m.paras[m.paras.length-1],nn;
     if(last.node===m.el){nn=document.createElementNS(NS,'tspan');nn.setAttribute('justification','left');nn.setAttribute('bullet','0');m.el.appendChild(nn)}
     else{nn=last.node.cloneNode(false);last.node.parentNode.insertBefore(nn,last.node.nextSibling)}
     m.paras.push({node:nn,just:last.just,cont:nn,chars:[],L:[]})}
-  while(m.paras.length>groups.length){var R=m.paras.pop();if(R.node!==m.el&&R.node.parentNode)R.node.parentNode.removeChild(R.node)}
-  m.paras.forEach(function(P,i){P.chars=groups[i]});
+  while(m.paras.length>groups.length){var R=m.paras.pop();if(R.node!==m.el&&R.node.parentNode&&!m.paras.some(function(Q){return Q.node===R.node}))R.node.parentNode.removeChild(R.node)}
+  m.paras.forEach(function(P,i){P.chars=groups[i];P.soft=!!sb[i]&&i<groups.length-1});
+  /* a typed Enter is a real paragraph break, so it must not share a paragraph with the line before it (only a SMART soft return does) */
+  for(var qi=1;qi<m.paras.length;qi++){var Pa=m.paras[qi-1],Pb=m.paras[qi];if(!Pa.soft&&Pb.node===Pa.node&&Pb.node!==m.el&&Pb.node.parentNode){var oldn=Pb.node,nn2=oldn.cloneNode(false);oldn.parentNode.insertBefore(nn2,oldn.nextSibling);for(var qj=qi;qj<m.paras.length&&m.paras[qj].node===oldn;qj++){m.paras[qj].node=nn2;m.paras[qj].cont=nn2}}}
   tLayout(m,m.W)}
 
 /* replace the whole text (e.g. a translation), giving each paragraph the formatting most of its original paragraph had, so an underlined heading stays underlined and plain lines stay plain */
