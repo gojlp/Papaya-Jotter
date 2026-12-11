@@ -1737,7 +1737,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.770',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.771',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -2024,7 +2024,7 @@ function tModel(el){
     P.L.forEach(function(l){var s=sidx(l),t=l.textContent,y=parseFloat(l.getAttribute('y'))||0,an=upAttr(l,'text-anchor',el);
       if(y0===null)y0=y;if(P.firstY===null)P.firstY=y;xs.push(parseFloat(l.getAttribute('x'))||0);if(an&&an!=='start')anyAnchor=true;
       if(prevY!==null&&y!==prevY){lhs.push(y-prevY);if(!/\s$/.test(prevT)&&!/^\s/.test(t))P.chars.push({c:' ',s:prevS})}
-      for(var i=0;i<t.length;i++)P.chars.push({c:t[i],s:s});
+      for(var i=0;i<t.length;i++)P.chars.push({c:t[i],s:s,lf:l,lo:i});
       prevY=y;prevT=t;prevS=s;P.lastY=y})});
   var mfs=Math.max.apply(null,styles.map(function(s){return s.fs}).concat([16]));
   var lh=lhs.filter(function(d){return d>0.5}).sort(function(a,b){return a-b})[0]||mfs*1.25;
@@ -2047,19 +2047,20 @@ function tWrap(m,chars,avail){var lines=[],line=[],w=0,i=0,n=chars.length;
 function tLine(m,line,P,y,pad,avail,out){
   /* the original app keeps each wrapped line in its own plain <tspan> inside the paragraph */
   if(P.lw&&P.node!==m.el){P.wrap=document.createElementNS(NS,'tspan');P.node.appendChild(P.wrap)}
-  var trail=0;while(line.length&&line[line.length-1].c===' '){line.pop();trail++}
+  var trail=0,tr0=null;while(line.length&&line[line.length-1].c===' '){tr0=line.pop();trail++}
   if(!line.length)return;
   var runs=[],cur=null,lw=0;
-  line.forEach(function(c){var w=tcw(m,c.s,c.c);lw+=w;if(cur&&cur.s===c.s){cur.t+=c.c;cur.w+=w}else{cur={s:c.s,t:c.c,w:w};runs.push(cur)}});
+  line.forEach(function(c){var w=tcw(m,c.s,c.c);lw+=w;if(cur&&cur.s===c.s){cur.t+=c.c;cur.w+=w;cur.cs.push(c)}else{cur={s:c.s,t:c.c,w:w,cs:[c]};runs.push(cur)}});
   var x0=P.just==='center'?pad+(avail-lw)/2:P.just==='right'?pad+avail-lw:pad;
   runs.forEach(function(r){var st=m.styles[r.s],l=document.createElementNS(NS,'tspan');
     l.setAttribute('fill',st.fill);l.setAttribute('font-size',st.fs);l.setAttribute('font-family',st.ff);
     if(st.fw)l.setAttribute('font-weight',st.fw);if(st.fst)l.setAttribute('font-style',st.fst);if(st.td)l.setAttribute('text-decoration',st.td);
-    l.setAttribute('x',Math.round(x0*100)/100);l.setAttribute('y',Math.round(y*100)/100);l.textContent=r.t;
+    l.setAttribute('x',Math.round(x0*100)/100);l.setAttribute('y',Math.round(y*100)/100);l.textContent=r.t;r.cs.forEach(function(ch,q){ch.lf=l;ch.lo=q});
     (P.wrap||P.cont||P.node).appendChild(l);out.push(l);x0+=r.w});
   /* the original app joins wrapped lines back into one paragraph, so the space at the wrap must stay in the text (it takes no room here) */
-  if(trail&&out.length)out[out.length-1].textContent+=' '}
+  if(trail&&out.length){var lastL=out[out.length-1];lastL.textContent+=' ';if(tr0){tr0.lf=lastL;tr0.lo=lastL.textContent.length-1}}}
 function tLayout(m,W){var pad=m.pad,avail=Math.max(W-2*pad,24)-2,out=[],y=m.y0;
+  m.paras.forEach(function(P){P.chars.forEach(function(ch){ch.lf=null})});
   (m.leaves||[]).forEach(function(l){if(l.parentNode)l.parentNode.removeChild(l)});
   /* the old line wrappers are now empty: remove them so the file has no stray empty <tspan/> (the original app can misplace such text) */
   m.paras.forEach(function(P){if(P.node===m.el||!P.L||!P.L.length)return;P.lw=true;
@@ -2068,13 +2069,23 @@ function tLayout(m,W){var pad=m.pad,avail=Math.max(W-2*pad,24)-2,out=[],y=m.y0;
     if(P.soft&&out.length>n0)out[out.length-1].setAttribute('append-soft-return','1');
     var nx=m.paras[pi+1];if(!(nx&&nx.node===P.node))y+=m.pgap});
   m.leaves=out;
-  m.el.setAttribute('editwidth',String(Math.round(W)));m.el.setAttribute('forcewidth','1');m.el.setAttribute('editheight',String(Math.ceil(y-m.lh-m.pgap+m.lh*.4+4)));m.el.setAttribute('data-lx',String(m.pad))}
+  m.el.setAttribute('editwidth',String(Math.round(W)));m.el.setAttribute('forcewidth','1');m.el.setAttribute('editheight',String(Math.ceil(y-m.lh-m.pgap+m.lh*.4+4)));m.el.setAttribute('data-lx',String(m.pad));tIndexable(m.el)}
+/* the drawn text must have exactly one addressable character per character of its text, or caret and clicks cannot be placed exactly */
+function tIndexable(el){try{var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),n,t=0;while(n=w.nextNode())t+=n.nodeValue.length;if(el.getNumberOfChars&&el.getNumberOfChars()!==t&&!el.hasAttributeNS(XM,'space')){el.setAttributeNS(XM,'space','preserve');el.setAttribute('data-xs','1')}}catch(e){}}
+/* where each character of the text sits among the drawn characters (-1 where it is not drawn, such as a line break) */
+function tMap(m){var F=tFlat(m),str=F.map(function(c){return c.c}).join(''),el=m.el,base=new Map(),n,t=0;
+  try{var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);while(n=w.nextNode()){base.set(n,t);t+=n.nodeValue.length}}catch(e){}
+  var ok=true;try{ok=el.getNumberOfChars()===t}catch(e){ok=false}
+  var ix=F.map(function(c){if(!ok||!c.lf||c.c==='\n'||!c.lf.isConnected)return -1;var n0=c.lf.firstChild;if(!n0||n0.nodeType!==3)return -1;var b0=base.get(n0);return b0===undefined||c.lo>=n0.nodeValue.length?-1:b0+c.lo});
+  return {F:str,ix:ix}}
 
 /* replace the text but keep the formatting around the edit */
 function tFlat(m){var F=[];m.paras.forEach(function(P,i){P.chars.forEach(function(c){F.push(c)});if(i<m.paras.length-1)F.push({c:'\n',s:P.chars.length?P.chars[P.chars.length-1].s:0,soft:!!P.soft})});return F}
 function tText(m){return tFlat(m).map(function(c){return c.c}).join('')}
-function tSetText(m,txt){var F=tFlat(m),a=F.map(function(c){return c.c}).join(''),b=txt.replace(/\r/g,'').replace(/[ \t]+/g,' ');
-  var A=a.length,B=b.length,p=0,s=0;while(p<A&&p<B&&a[p]===b[p])p++;while(s<A-p&&s<B-p&&a[A-1-s]===b[B-1-s])s++;
+function tSetText(m,txt,hint){var F=tFlat(m),a=F.map(function(c){return c.c}).join(''),b=txt.replace(/\r/g,'').replace(/\t/g,' ');
+  var A=a.length,B=b.length,p=0,s=0,hit=false;
+  if(hint&&hint.n===A&&hint.s<=hint.e&&hint.e<=A){var ins=B-(A-(hint.e-hint.s));if(ins>=0&&a.slice(0,hint.s)===b.slice(0,hint.s)&&a.slice(hint.e)===b.slice(hint.s+ins)){p=hint.s;s=A-hint.e;hit=true}}
+  if(!hit){while(p<A&&p<B&&a[p]===b[p])p++;while(s<A-p&&s<B-p&&a[A-1-s]===b[B-1-s])s++}
   var st=p>0?F[p-1].s:(F.length?F[0].s:0),N=F.slice(0,p);for(var i=p;i<B-s;i++)N.push({c:b[i],s:st});N=N.concat(F.slice(A-s));
   var groups=[[]],sb=[];N.forEach(function(c){if(c.c==='\n'){groups.push([]);sb.push(!!c.soft)}else groups[groups.length-1].push(c)});
   while(m.paras.length<groups.length){var last=m.paras[m.paras.length-1],nn;
@@ -2096,7 +2107,7 @@ function tSetTextParas(m,txt){var maj=m.paras.map(function(P){var c={},best=null
 /* typing in place */
 function editText(){if(ted||!hasText())return;var fresh=arguments[0]===true;
   if(sel.getAttribute('locked')){say('Unlock it first to edit it.');return}
-  var el=sel,m=tModel(el);if(!m.styles.length){say('This text box has no editable text.');return}
+  var el=sel,m=tModel(el);if(!m.styles.length){say('This text box has no editable text.');return}tIndexable(el);try{tLayout(m,m.W)}catch(e){}
   var ctm=el.getScreenCTM(),k=ctm.a||1,s0=m.styles[0],orig=tText(m),ta=document.createElement('textarea'),css=ta.style;
   ta.className='tedit';ta.setAttribute('aria-label','Edit text');ta.spellcheck=true;
   css.left=ctm.e+'px';css.top=ctm.f+'px';css.width=(m.W*k)+'px';css.fontFamily=s0.ff;css.fontSize=(s0.fs*k)+'px';css.lineHeight=(m.lh*k)+'px';css.color='transparent';css.caretColor=s0.fill;
@@ -2108,9 +2119,10 @@ function editText(){if(ted||!hasText())return;var fresh=arguments[0]===true;
   function grow(){ta.style.height='auto';ta.style.height=Math.max(ta.scrollHeight,tFrame(el).H*k)+'px'}
   /* the typing cursor is drawn from the real laid-out text, so it sits on the right line even where paragraph spacing or mixed sizes make the hidden editor drift */
   var cc=document.createElement('div');cc.className='tcaret';cc.style.background=s0.fill||'#000';cc.style.display='none';document.body.appendChild(cc);var cq=0;
+  /* the hidden editor and the text model must always hold the same text; if they ever differ, put the model right (and the editor, as a last resort) */
+  function heal(){if(tText(m)!==ta.value){tSetText(m,ta.value);if(tText(m)!==ta.value){var s1=ta.selectionStart,e1=ta.selectionEnd;ta.value=tText(m);try{ta.setSelectionRange(Math.min(s1,ta.value.length),Math.min(e1,ta.value.length))}catch(x){}}}}
   function caretPlace(){cq=0;try{if(ta.selectionStart!==ta.selectionEnd||document.activeElement!==ta||!el.getNumberOfChars){cc.style.display='none';css.caretColor=s0.fill;return}
-    var F=tText(m),tc=el.textContent,map=[],i=0,j=0;
-    for(i=0;i<F.length;i++){if(F[i]==='\n'){map.push(-1);continue}while(j<tc.length&&tc[j]!==F[i]&&/\s/.test(tc[j]))j++;map.push(j<tc.length?j:tc.length-1);if(j<tc.length&&tc[j]===F[i])j++}
+    heal();var MP=tMap(m),F=MP.F,map=MP.ix;
     var c=ta.selectionStart,ext,left=true,ix;
     if(c<F.length&&map[c]>=0)ix=map[c];else if(c>0&&map[c-1]>=0){ix=map[c-1];left=false}else{cc.style.display='none';css.caretColor=s0.fill;return}
     ext=el.getExtentOfChar(ix);var M=el.getScreenCTM(),pt=svg.createSVGPoint();pt.x=ext.x+(left?0:ext.width);pt.y=ext.y;var q=pt.matrixTransform(M),k2=M.a||1;
@@ -2118,8 +2130,7 @@ function editText(){if(ted||!hasText())return;var fresh=arguments[0]===true;
   function caretSoon(){if(!cq)cq=requestAnimationFrame(caretPlace)}
   /* slots: every place the cursor can sit, with where it is drawn; arrow keys, Home/End, clicks and the selection highlight all use these so they follow the drawn text, not the hidden editor */
   var goalX=null,hl=[];
-  function slotsOf(){var F=tText(m),tc=el.textContent,map=[],j=0,i;
-    for(i=0;i<F.length;i++){if(F[i]==='\n'){map.push(-1);continue}while(j<tc.length&&tc[j]!==F[i]&&/\s/.test(tc[j]))j++;map.push(j<tc.length?j:tc.length-1);if(j<tc.length&&tc[j]===F[i])j++}
+  function slotsOf(){heal();var MP=tMap(m),F=MP.F,map=MP.ix,i;
     var S=[],py=null,pend=null;
     for(i=0;i<=F.length;i++){var x=null,y=null,h=0,ix;
       if(i<F.length&&map[i]>=0){ix=map[i];var a=el.getStartPositionOfChar(ix),e=el.getExtentOfChar(ix);x=a.x;y=a.y;h=e.height}
@@ -2156,7 +2167,8 @@ function editText(){if(ted||!hasText())return;var fresh=arguments[0]===true;
   ['input','keyup','keydown','mouseup','select','focus','scroll'].forEach(function(n){ta.addEventListener(n,hlSoon)});document.addEventListener('selectionchange',hlSoon);
 
   ['input','keyup','keydown','click','mouseup','select','focus','scroll'].forEach(function(n){ta.addEventListener(n,caretSoon)});document.addEventListener('selectionchange',caretSoon);
-  grow();var snapped=false;ta.addEventListener('input',function(){if(!snapped&&!fresh){snap();snapped=true}tSetText(m,ta.value);grow();drawSel()});
+  var h0=null;ta.addEventListener('beforeinput',function(){h0={s:ta.selectionStart,e:ta.selectionEnd,n:ta.value.length}});
+  grow();var snapped=false;ta.addEventListener('input',function(){if(!snapped&&!fresh){snap();snapped=true}tSetText(m,ta.value,h0);h0=null;heal();grow();drawSel()});
   function done(){if(!ted)return;var v=ta.value;ted=null;TA=null;TED=null;ta.remove();cc.remove();document.removeEventListener('selectionchange',caretSoon);hl.forEach(function(d){d.remove()});document.removeEventListener('selectionchange',hlSoon);
     var changed=v!==orig||snapped;
     if(fresh&&(!changed||!v.trim())){el.remove();sel=null;pages[cur].undo.pop();commit();thumb(cur);drawSel();ui();return}
