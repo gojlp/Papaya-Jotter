@@ -1737,7 +1737,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.776',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.777',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -3402,6 +3402,10 @@ function objHandles(g,k,a,b){
   g.appendChild(set(document.createElementNS(NS,'rect'),[['x',bx],['y',by],['width',w],['height',w],['rx',3/k],['fill','#eef1f4'],['stroke','#8a949e'],['stroke-width',1/k],['data-o','menu']]));
   g.appendChild(set(document.createElementNS(NS,'path'),[['d','M '+(bx+6/k)+' '+(by+8/k)+' l '+(5/k)+' '+(5/k)+' l '+(5/k)+' '+(-5/k)],['fill','none'],['stroke','#333'],['stroke-width',2/k],['stroke-linecap','round'],['data-o','menu']]))}
 function OMENU(){return [['Cut',function(){$('copy').click();$('del').click()}],['Copy',K('copy')],['Paste',K('paste'),E('paste')],['Duplicate',K('dup')],['Bring to front',K('front')],['Send to back',K('back')],[function(){return $('lock').textContent==='Unlock'?'Unlock':'Lock'},K('lock')],null,['Add to my gallery',addToMy],null,['Delete',K('del')]]}
+/* Ctrl+A selects everything on the page (not the menus and labels of the window); in a text box, field or dialog it keeps its usual meaning */
+document.addEventListener('keydown',function(e){if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||'').toLowerCase()!=='a'||e.defaultPrevented)return;
+  var t=e.target,tn=t&&t.tagName;if(tn==='INPUT'||tn==='TEXTAREA'||tn==='SELECT'||(t&&t.isContentEditable)||ted)return;
+  e.preventDefault();if($('dlg').classList.contains('open')||present)return;if(svg)selAll()});
 function selAll(){if(!svg)return;var fg=svg.querySelector('g.foreground');if(!fg)return;msel=Array.prototype.filter.call(fg.children,function(n){return !n.getAttribute('locked')&&n.id!=='__tov'});sel=null;if(msel.length===1){sel=msel[0];msel=[]}drawSel();mDraw();ui()}
 function inkEls(){return svg?Array.prototype.filter.call(svg.querySelectorAll('g.foreground > polyline'),function(n){return n.getAttribute('stroke-linecap')==='round'&&n.hasAttribute('OrigWidth')&&!n.getAttribute('locked')&&n.hasAttribute('data-pupil')}):[]}
 function clearInk(){var L=inkEls();if(!L.length)return;snap();L.forEach(function(n){n.remove()});sel=null;commit();thumb(cur);drawSel();ui();say('Ink cleared from the page.')}
