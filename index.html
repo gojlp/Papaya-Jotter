@@ -722,6 +722,16 @@ function pfixDom(sv){
   Array.prototype.forEach.call(sv.querySelectorAll('text[editwidth]'),function(t){if(/scale\(/.test(t.getAttribute('transform')||'')){try{tBake(t,1)}catch(e){}}});
   Array.prototype.forEach.call(sv.querySelectorAll('text'),function(t){if(t.hasAttributeNS(XM,'space'))return;var ok=true,need=false;(function w(n){for(var c=n.firstChild;c;c=c.nextSibling){if(c.nodeType===3){if(n.children.length&&!c.nodeValue.trim())ok=false;else if(/\s\s|^\s|\s$/.test(c.nodeValue))need=true}else if(c.nodeType===1)w(c)}})(t);if(ok&&need){t.setAttributeNS(XM,'xml:space','preserve');t.setAttribute('data-xs','1')}});
   Array.prototype.forEach.call(sv.querySelectorAll('tspan[textLength]:not([lengthAdjust])'),function(t){t.setAttribute('lengthAdjust','spacingAndGlyphs');t.setAttribute('data-la','1')});
+  /* SMART stores a bullet as a '·' in the font '·Times New Roman' and draws it as a round bullet: show it that way (put back when saving) */
+  Array.prototype.forEach.call(sv.querySelectorAll('text tspan[font-family]'),function(t){if(!t.children.length&&/^\u00b7/.test(t.getAttribute('font-family'))&&t.textContent==='\u00b7'){t.textContent='\u2022';t.setAttribute('data-bul','1')}});
+  /* text laid out by an older Papaya (no textLength) is laid out again by the original app's rules, as SMART does when it opens the file */
+  Array.prototype.forEach.call(sv.querySelectorAll('text[smart-txt-ver]'),function(t){if(t.closest('[table-rows]'))return;
+    var L=Array.prototype.filter.call(t.querySelectorAll('tspan'),function(l){return !l.children.length&&l.textContent.length&&l.getAttribute('data-bul')!=='1'});
+    if(!L.length||!L.some(function(l){return !l.getAttribute('textLength')}))return;try{var m=tModel(t);if(!m.styles.length)return;m.origs=[];m.np0=-1;var eh0=parseFloat(t.getAttribute('editheight'))||0;tLayout(m,m.W);
+      /* SMART shrinks text that is taller than its box (and wraps it at the shrunk size) so the box keeps its height: do the same */
+      for(var it=0;it<5&&eh0>0;it++){var h=parseFloat(t.getAttribute('editheight'))||0;if(!(h>eh0*1.02))break;var k=eh0/h;
+        m.styles.forEach(function(st){st.fs=Math.round(st.fs*k*1000)/1000;st.k=tSkey(st)});m.paras.forEach(function(P){if(P.bl)P.bl.fs*=k;if(P.efs)P.efs*=k});m.origs=[];tLayout(m,m.W)}
+      if(eh0>0&&parseFloat(t.getAttribute('editheight'))<eh0)t.setAttribute('editheight',String(eh0))}catch(e){}});
   /* the original app stores some page content inside a zero-size pattern filled into a rect (e.g. TopLeftPattern); the original app draws it, browsers do not. Show it, and undo the change when saving (see ser). */
   var ps=sv.querySelectorAll('pattern');if(!ps.length)return;var vb=sv.viewBox&&sv.viewBox.baseVal;if(!vb||!vb.width)return;
   var W=Math.max(0,vb.x)+vb.width,H=Math.max(0,vb.y)+vb.height;
@@ -732,7 +742,7 @@ function pfixDom(sv){
     r.setAttribute('data-pfix',['x','y','width','height'].map(function(k){return r.getAttribute(k)||''}).join('|'));r.setAttribute('x',0);r.setAttribute('y',0);r.setAttribute('width',W);r.setAttribute('height',H);r.setAttribute('pointer-events','none');
   });
 }
-function pfixUndo(c){Array.prototype.forEach.call(c.querySelectorAll('[data-ulo]'),function(e){e.removeAttribute('data-ulo')});Array.prototype.forEach.call(c.querySelectorAll('[data-xs]'),function(e){e.removeAttributeNS(XM,'space');e.removeAttribute('data-xs')});Array.prototype.forEach.call(c.querySelectorAll('[data-la]'),function(e){e.removeAttribute('lengthAdjust');e.removeAttribute('data-la')});Array.prototype.forEach.call(c.querySelectorAll('[data-pfix]'),function(e){
+function pfixUndo(c){Array.prototype.forEach.call(c.querySelectorAll('[data-ulo]'),function(e){e.removeAttribute('data-ulo')});Array.prototype.forEach.call(c.querySelectorAll('[data-xs]'),function(e){e.removeAttributeNS(XM,'space');e.removeAttribute('data-xs')});Array.prototype.forEach.call(c.querySelectorAll('[data-la]'),function(e){e.removeAttribute('lengthAdjust');e.removeAttribute('data-la')});Array.prototype.forEach.call(c.querySelectorAll('[data-bul]'),function(e){e.textContent='\u00b7';e.removeAttribute('data-bul')});Array.prototype.forEach.call(c.querySelectorAll('[data-pfix]'),function(e){
   var v=e.getAttribute('data-pfix').split('|'),k=e.tagName==='pattern'?['width','height']:['x','y','width','height'];
   k.forEach(function(a,i){if(v[i]==='')e.removeAttribute(a);else e.setAttribute(a,v[i])});e.removeAttribute('data-pfix');if(e.tagName!=='pattern')e.removeAttribute('pointer-events')})}
 var showTok=0;
@@ -1738,7 +1748,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.778',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.779',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -1970,17 +1980,23 @@ var tToggle=tMulti(tToggle0);
 $('tbold').onclick=$('bold').onclick=function(){tToggle('b')};
 $('titalic').onclick=function(){tToggle('i')};
 $('tunder').onclick=function(){tToggle('u')};
-function tAlignNow(){if(!hasText())return 'left';var L=leaves(),a=L.length&&L[0].getAttribute('text-anchor');
+function tAlignNow(){if(!hasText())return 'left';if(TED&&TED.el===sel){var c=TED.ta.selectionStart,pos=0,jj='left';TED.m.paras.some(function(P){var e=pos+P.chars.length;if(c<=e){jj=P.just;return true}pos=e+1});return jj==='center'||jj==='right'?jj:'left'}var L=leaves(),a=L.length&&L[0].getAttribute('text-anchor');
   if(a)return a==='middle'?'center':a==='end'?'right':'left';
   var j=sel.querySelector('tspan[justification]');j=j&&j.getAttribute('justification');return j==='center'||j==='right'?j:'left'}
-function tAlign0(a){if(isTable(sel)){tblFmt(function(m,r){tEach(m,r,function(x){x.al=a==='left'?'l':a==='right'?'r':'c'})});return}if(!hasText()){if(textOn){TDEF.al=a;tDefRefresh()}return}var L=leaves(),ys={},ok=true;
-  L.forEach(function(l){var y=l.getAttribute('y');if(ys[y])ok=false;ys[y]=1});
-  if(!ok){say('This text box mixes styles on one line, so its alignment cannot be changed yet.');return}
-  tEdit(function(L2){
-    if(!sel.getAttribute('data-lx'))sel.setAttribute('data-lx',String(Math.min.apply(null,L2.map(function(l){return parseFloat(l.getAttribute('x'))||0}))));
-    var lx=parseFloat(sel.getAttribute('data-lx'))||0,W=parseFloat(sel.getAttribute('editwidth'))||sel.getBBox().width;
-    L2.forEach(function(l){l.setAttribute('text-anchor',a==='left'?'start':a==='center'?'middle':'end');l.setAttribute('x',a==='left'?lx:a==='center'?W/2:W);clean(l)});
-    Array.prototype.forEach.call(sel.querySelectorAll('tspan[justification]'),function(t){t.setAttribute('justification',a)})})}
+/* align text as SMART does: a selected box aligns every paragraph; while typing, only the paragraphs the cursor or selection touches */
+function tAlign0(a){if(isTable(sel)){tblFmt(function(m,r){tEach(m,r,function(x){x.al=a==='left'?'l':a==='right'?'r':'c'})});return}if(!hasText()){if(textOn){TDEF.al=a;tDefRefresh()}return}
+  if(sel.getAttribute('locked')){say('Unlock it first to change it.');return}
+  var ed=!!(TED&&TED.el===sel),m=ed?TED.m:tModel(sel);if(!m.styles.length)return;var A=0,B=0,idx=[];
+  if(ed){var ta=TED.ta;if(tText(m)!==ta.value)return;A=ta.selectionStart;B=ta.selectionEnd;var pos=0;
+    m.paras.forEach(function(P,i){var s0=pos,e0=pos+P.chars.length;if(A===B?(A>=s0&&A<=e0):(A<=e0&&B>s0))idx.push(i);pos=e0+1})}
+  else idx=m.paras.map(function(_,i){return i});
+  var nodes=idx.map(function(i){return m.paras[i].node});if(!nodes.length)return;
+  if(ed)TED.snap();else snap();
+  m.paras.forEach(function(P){if(nodes.indexOf(P.node)>=0){P.just=a;if(P.node!==m.el)P.node.setAttribute('justification',a)}});
+  /* older Papaya aligned with text-anchor; SMART uses the paragraph's justification only */
+  Array.prototype.forEach.call(sel.querySelectorAll('[text-anchor]'),function(l){l.removeAttribute('text-anchor')});
+  tLayout(m,m.W);
+  if(ed){drawSel();var t2=TED.ta;t2.focus();t2.setSelectionRange(A,B);ui()}else{commit();thumb(cur);drawSel();ui()}}
 function tVA(v){tblFmt(function(m,r){tEach(m,r,function(x){x.va=v})})}
 $('tvt').onclick=function(){tVA('t')};$('tvm').onclick=function(){tVA('m')};$('tvb').onclick=function(){tVA('b')};
 var tAlign=tMulti(tAlign0);$('tal').onclick=function(){tAlign('left')};$('tac').onclick=function(){tAlign('center')};$('tar').onclick=function(){tAlign('right')};
@@ -2028,16 +2044,21 @@ function tcw(m,s,ch){var st=m.styles[s],key=st.k+ch;if(TW[key]!==undefined)retur
 function tModel(el){
   var all=Array.prototype.filter.call(el.querySelectorAll('tspan'),function(t){return !t.children.length&&t.textContent.length});
   var kids=Array.prototype.filter.call(el.children,function(c){return c.tagName==='tspan'});
-  var paras=kids.length?kids.map(function(n){return {node:n,just:n.getAttribute('justification')||'left',L:[]}}):[{node:el,just:'left',L:[]}];
+  var paras=kids.length?kids.map(function(n){var ef=n.querySelector('tspan[font-size]');return {node:n,just:n.getAttribute('justification')||'left',L:[],bul:n.getAttribute('bullet')==='1',efs:ef?parseFloat(ef.getAttribute('font-size'))||0:0}}):[{node:el,just:'left',L:[]}];
   all.forEach(function(l){var pi=0;for(var i=0;i<kids.length;i++)if(kids[i].contains(l)){pi=i;break}paras[pi].L.push(l)});
   /* a line that ends with a SMART soft return (a deliberate line break inside a paragraph) starts a new line group, so it is not joined into the flowing text */
-  var np=[];paras.forEach(function(P){var cu={node:P.node,just:P.just,L:[]};np.push(cu);P.L.forEach(function(l,i){cu.L.push(l);if(l.getAttribute('append-soft-return')==='1'&&i<P.L.length-1){cu.soft=true;cu={node:P.node,just:P.just,L:[]};np.push(cu)}})});paras=np;
+  var np=[];paras.forEach(function(P){var cu={node:P.node,just:P.just,L:[],bul:P.bul,bhead:P.bul,efs:P.efs};np.push(cu);P.L.forEach(function(l,i){cu.L.push(l);if(l.getAttribute('append-soft-return')==='1'&&i<P.L.length-1){cu.soft=true;cu={node:P.node,just:P.just,L:[],bul:P.bul,bhead:false,efs:P.efs};np.push(cu)}})});paras=np;
+  var re=all.some(function(l){return !tIsBul(l,el)&&!l.getAttribute('textLength')}),LN=[];
   var styles=[],skey={},xs=[],nl=0,y0=null,lhs=[],anyAnchor=false;
   function sidx(l){var s={fs:parseFloat(upAttr(l,'font-size',el))||16,ff:upAttr(l,'font-family',el)||'Arial',fw:upAttr(l,'font-weight',el)||'',fst:upAttr(l,'font-style',el)||'',td:upAttr(l,'text-decoration',el)||'',fill:upAttr(l,'fill',el)||'#000000'};
     s.k=JSON.stringify(s);if(skey[s.k]===undefined){skey[s.k]=styles.length;styles.push(s)}return skey[s.k]}
   paras.forEach(function(P){P.chars=[];P.cont=P.L.length?P.L[0].parentNode:P.node;P.firstY=null;P.lastY=null;var prevY=null,prevT='',prevS=0;
-    P.L.forEach(function(l){var s=sidx(l),t=l.textContent,y=parseFloat(l.getAttribute('y'))||0,an=upAttr(l,'text-anchor',el);
-      if(y0===null)y0=y;if(P.firstY===null)P.firstY=y;if(P.just!=='center'&&P.just!=='right')xs.push(parseFloat(l.getAttribute('x'))||0);else nl++;if(an&&an!=='start')anyAnchor=true;
+    P.L.forEach(function(l){var t=l.textContent,y=parseFloat(l.getAttribute('y'))||0,an=upAttr(l,'text-anchor',el);
+      /* a SMART bullet is a separate run (font '·Times New Roman'); it is drawn, not typed, so it is not part of the text */
+      if(tIsBul(l,el)){P.bl={fs:parseFloat(upAttr(l,'font-size',el))||0,fill:upAttr(l,'fill',el)||''};if(y0===null)y0=y;if(P.firstY===null)P.firstY=y;P.lastY=y;return}
+      var s=sidx(l);
+      if(y0===null)y0=y;if(P.firstY===null)P.firstY=y;if(P.bul)nl++;else if(P.just!=='center'&&P.just!=='right')xs.push(parseFloat(l.getAttribute('x'))||0);else nl++;if(an&&an!=='start')anyAnchor=true;
+      var fsl=styles[s].fs,lk=LN.length&&LN[LN.length-1];if(lk&&lk.P===P&&Math.abs(lk.y-y)<.01){lk.fs=Math.max(lk.fs,fsl)}else LN.push({P:P,y:y,fs:fsl});
       if(prevY!==null&&y!==prevY){lhs.push(y-prevY);if(!/\s$/.test(prevT)&&!/^\s/.test(t))P.chars.push({c:' ',s:prevS})}
       for(var i=0;i<t.length;i++)P.chars.push({c:t[i],s:s,lf:l,lo:i});
       prevY=y;prevT=t;prevS=s;P.lastY=y})});
@@ -2045,8 +2066,19 @@ function tModel(el){
   var lh=lhs.filter(function(d){return d>0.5}).sort(function(a,b){return a-b})[0]||mfs*1.25;
   var cnt={};paras.forEach(function(P){P.chars.forEach(function(c){if(c.c!==' ')cnt[c.s]=(cnt[c.s]||0)+1})});var ref=mfs,bestc=-1;styles.forEach(function(st,i){if((cnt[i]||0)>bestc){bestc=cnt[i]||0;ref=st.fs}});var lhr=lh/(ref||mfs);
   var pgap=0;for(var i=0;i+1<paras.length;i++){if(paras[i+1].node!==paras[i].node&&paras[i].lastY!==null&&paras[i+1].firstY!==null){pgap=Math.max(0,paras[i+1].firstY-paras[i].lastY-lh);break}}
-  var dl=parseFloat(el.getAttribute('data-lx')),pad=dl>=0?dl:(anyAnchor||(!xs.length&&!nl)?8:xs.length?Math.min.apply(null,xs):0);
-  var M0={el:el,paras:paras,styles:styles,leaves:all,y0:y0===null?mfs:y0,lh:lh,lhr:lhr,pgap:pgap,pad:pad,W:parseFloat(el.getAttribute('editwidth'))||tFrame(el).W,fw0:el.getAttribute('forcewidth')};tCal(M0);tOrig(M0);return M0}
+  /* SMART draws left-aligned text from the very left of the box (it ignores any margin a file asks for) */
+  var pad=anyAnchor?8:(re||!xs.length)?0:Math.min.apply(null,xs);
+  /* line spacing: learnt from the original app's own layout of this box when it has one, otherwise the original app's usual spacing for the font */
+  var fam=styles.length?styles[styles.map(function(_,i){return cnt[i]||0}).indexOf(bestc)].ff:'Arial',fm=tFM(fam),wi=[],ac=[],fi=[];
+  if(!re){if(LN.length)fi.push(LN[0].y/LN[0].fs);for(var q=1;q<LN.length;q++){var a=LN[q-1],b=LN[q],r=(b.y-a.y)/b.fs;if(!(r>0))continue;if(a.P===b.P||a.P.node===b.P.node&&a.P.soft)wi.push(r);else ac.push(r)}}
+  var med=function(v){if(!v.length)return 0;v=v.slice().sort(function(x,y){return x-y});return v[v.length>>1]};
+  var rA=med(fi)||fm[0],rL=med(wi)||fm[1],rP=med(ac)||(rL-fm[1]+fm[2]);
+  var M0={el:el,paras:paras,styles:styles,leaves:all,y0:y0===null?rA*ref:y0,lh:rL*ref,lhr:lhr,pgap:Math.max(0,(rP-rL)*ref),rA:rA,rL:rL,rP:rP,re:re,pad:pad,W:parseFloat(el.getAttribute('editwidth'))||tFrame(el).W,fw0:el.getAttribute('forcewidth')};tCal(M0);tOrig(M0);return M0}
+function tIsBul(l,root){return l.getAttribute('data-bul')==='1'||/^\u00b7/.test(upAttr(l,'font-family',root)||'')}
+/* the original app's line spacing for common fonts, as multiples of the font size: first baseline, next line in a paragraph, first line of the next paragraph (measured from its own files) */
+var TFM={'comic sans ms':[1.102,1.559,2.193],'sassoon infant std':[.944,1.384,2.014],'sassoon primary':[.944,1.384,2.014],'arial':[.905,1.185,1.773],'berlin sans fb':[.892,1.096,1.742],'segoe print':[1.248,1.743,1.742],'segoe script':[1.089,1.584,2.18],'times new roman':[.891,1.15,1.75],'calibri':[.75,1.22,1.8]};
+function tFM(ff){var k=String(ff||'').split(',')[0].replace(/['"]/g,'').trim().toLowerCase();if(TFM[k])return TFM[k];
+  try{TCV.font='100px '+ff;var mt=TCV.measureText('Hg'),a=(mt.fontBoundingBoxAscent||90)/100,d=(mt.fontBoundingBoxDescent||22)/100;return TFM[k]=[a,(a+d)*1.08,(a+d)*1.08+.6]}catch(e){return [.9,1.2,1.8]}}
 /* remember how each paragraph was laid out when editing began, so paragraphs the user does not change are never re-wrapped */
 /* the box's own size attributes as they were when editing began (put back when the text ends up laid out exactly as it was) */
 function tRestoreBox(m){if(!m.box0)return;['editwidth','editheight','forcewidth','data-lx'].forEach(function(a,i){var v=m.box0[i];if(v===null)m.el.removeAttribute(a);else m.el.setAttribute(a,v)})}
@@ -2085,9 +2117,10 @@ function tWrap(m,chars,avail){var lines=[],line=[],w=0,i=0,n=chars.length,ws=fun
     else{for(var q4=i;q4<j;q4++)line.push(chars[q4]);w+=ww}
     i=j}
   lines.push(line);return lines}
-function tLine(m,line,P,y,pad,avail,out){
+function tLine(m,line,P,y,pad,avail,out,bul){
   /* the original app keeps each wrapped line in its own plain <tspan> inside the paragraph */
   if(P.lw&&P.node!==m.el){P.wrap=document.createElementNS(NS,'tspan');P.node.appendChild(P.wrap)}
+  if(bul){var b=document.createElementNS(NS,'tspan');b.setAttribute('fill',bul.fill);b.setAttribute('font-size',Math.round(bul.fs*100)/100);b.setAttribute('font-family','\u00b7Times New Roman');b.setAttribute('x',Math.round(bul.x*100)/100);b.setAttribute('y',Math.round(y*100)/100);b.setAttribute('data-bul','1');b.textContent='\u2022';(P.wrap||P.cont||P.node).appendChild(b);out.push(b)}
   var trail=0,tr0=null;while(line.length&&line[line.length-1].c===' '){tr0=line.pop();trail++}
   if(!line.length)return;
   var runs=[],cur=null,lw=0;
@@ -2101,7 +2134,10 @@ function tLine(m,line,P,y,pad,avail,out){
     (P.wrap||P.cont||P.node).appendChild(l);out.push(l);x0+=r.w});
   /* the original app joins wrapped lines back into one paragraph, so the space at the wrap must stay in the text (it takes no room here) */
   if(trail&&out.length){var lastL=out[out.length-1];lastL.textContent+=' ';var tl0=parseFloat(lastL.getAttribute('textLength'));if(tl0>0&&tr0)lastL.setAttribute('textLength',(tl0+tcwS(m,tr0.s,' ')).toFixed(2));if(tr0){tr0.lf=lastL;tr0.lo=lastL.textContent.length-1}}}
-function tLayout(m,W){var pad=m.pad,auto=m.fw0==='0',avail=Math.max(W-2*pad,24)+.5,out=[],y=m.y0,tFirst=0;
+function tLayout(m,W){var pad=m.pad,auto=m.fw0==='0',avail=Math.max(W-2*pad,24)+.5,out=[],yPrev=null,lastFs=0;
+  /* where the next line's baseline goes, by the original app's spacing rules */
+  function nextY(fs,np){if(!(fs>0))fs=lastFs||(m.styles[0]&&m.styles[0].fs)||16;lastFs=fs;return yPrev===null?m.rA*fs:yPrev+(np?m.rP:m.rL)*fs}
+  function lineFs(line,P){var mx=0;line.forEach(function(ch){if(ch.c!==' '&&ch.c!=='\t')mx=Math.max(mx,m.styles[ch.s].fs)});if(!mx&&line.length)mx=m.styles[line[0].s].fs;return mx||P.efs||(P.bl&&P.bl.fs)||lastFs}
   /* a box without a set width (forcewidth 0) never wraps: it is as wide as its longest line, as in the original app */
   if(auto){avail=0;m.paras.forEach(function(P){var O=tOrigOf(m,P);if(O&&O.wp>0&&tSame(m,P,O,null)){avail=Math.max(avail,O.wp);return}var w=0;P.chars.forEach(function(c){var q=c.c==='\t'?tTabW(pad+w):tcwS(m,c.s,c.c);w+=q});avail=Math.max(avail,w)});avail=Math.max(avail,8)+.01}
   /* nothing to re-wrap (e.g. a letter typed and deleted again): leave the drawn text exactly as it is */
@@ -2114,26 +2150,29 @@ function tLayout(m,W){var pad=m.pad,auto=m.fw0==='0',avail=Math.max(W-2*pad,24)+
   m.paras.forEach(function(P){if(P.node===m.el||!P.L||!P.L.length)return;P.lw=true;
     var ch=true;while(ch){ch=false;Array.prototype.slice.call(P.node.querySelectorAll('tspan')).forEach(function(w){if((!w.attributes.length||w.getAttribute('textLength')==='0.00')&&!w.firstChild&&w.parentNode){w.parentNode.removeChild(w);ch=true}})}});
   var D=0,prevKept=true,moved=false;
-  m.paras.forEach(function(P,pi){var n0=out.length,O=tOrigOf(m,P),kept=!!O&&tSame(m,P,O,auto?avail+2*pad:W);
+  m.paras.forEach(function(P,pi){var n0=out.length,O=tOrigOf(m,P),kept=!!O&&tSame(m,P,O,auto?avail+2*pad:W),np=pi>0&&m.paras[pi-1].node!==P.node;
     if(kept){
       /* this paragraph was not changed: put back the original lines exactly where they were (moved up or down only if an edited paragraph above changed height) */
-      if(!O.lines.length){O.placed=true;y+=m.lh}else{
-      if(!prevKept){var ex0=Math.max(0,(m.lhr||0)*O.mx0-m.lh);D=y+ex0-O.firstY}
+      if(!O.lines.length){O.placed=true;yPrev=nextY(P.efs,np)}else{
+      if(!prevKept){D=nextY(O.mx0,np)-O.firstY}
       if(Math.abs(D)>.005)moved=true;O.placed=Math.abs(D)<=.005;
       O.lines.forEach(function(ln){var host=P.cont||P.node;if(P.lw&&P.node!==m.el){host=document.createElementNS(NS,'tspan');P.node.appendChild(host)}
         ln.L.forEach(function(l){l.setAttribute('y',String(Math.round((ln.y+D)*100)/100));host.appendChild(l);out.push(l)})});
       P.chars.forEach(function(c,i){c.lf=O.lf[i][0];c.lo=O.lf[i][1]});
-      y=O.lastY+D+m.lh;tFirst=1;prevKept=true}}
-    else{moved=true;var lines=tWrap(m,P.chars,avail),mx0=0;(lines[0]||[]).forEach(function(ch){if(ch.c!==' ')mx0=Math.max(mx0,m.styles[ch.s].fs)});
-      /* an edited paragraph starts where it started before (its own edit cannot move its first line) */
-      if(O&&O.firstY!==null&&prevKept){y=O.firstY+D-Math.max(0,(m.lhr||0)*mx0-m.lh);tFirst=1}
-      lines.forEach(function(line){var mx=0;line.forEach(function(ch){if(ch.c!==' ')mx=Math.max(mx,m.styles[ch.s].fs)});var ex=Math.max(0,(m.lhr||0)*mx-m.lh);if(!out.length&&!tFirst){tFirst=1;y-=ex}y+=ex;tLine(m,line,P,y,pad,avail,out);y+=m.lh});
+      yPrev=O.lastY+D;lastFs=O.mx0||lastFs;prevKept=true}}
+    else{moved=true;
+      /* a bulleted paragraph: the bullet sits at the left and every line of the text starts at the bullet indent (as in the original app) */
+      var f0=P.chars.filter(function(c){return c.c!==' '})[0],ind=P.bul?16+.35*(f0?m.styles[f0.s].fs:(P.bl&&P.bl.fs)||12):0,av=Math.max(avail-ind,24);
+      var lines=tWrap(m,P.chars,av);
+      lines.forEach(function(line,li){var fs=lineFs(line,P),y;
+        /* an edited paragraph starts where it started before (its own edit cannot move its first line) */
+        if(li===0&&O&&O.firstY!==null&&prevKept){y=O.firstY+D;lastFs=fs}else y=nextY(fs,li===0&&np);
+        tLine(m,line,P,y,pad+ind,av,out,li===0&&P.bul&&P.bhead&&line.length?{x:pad,fs:(P.bl&&P.bl.fs)||fs,fill:(P.bl&&P.bl.fill)||(f0?m.styles[f0.s].fill:'#000000')}:null);yPrev=y});
       prevKept=false}
-    if(P.soft&&out.length>n0)out[out.length-1].setAttribute('append-soft-return','1');
-    var nx=m.paras[pi+1];if(!(nx&&nx.node===P.node))y+=m.pgap});
+    if(P.soft&&out.length>n0)out[out.length-1].setAttribute('append-soft-return','1')});
   m.leaves=out;
   if(!moved){tRestoreBox(m);tIndexable(m.el);return}
-  if(auto)m.el.setAttribute('editwidth',String(Math.round((avail+2*pad)*100)/100));else{m.el.setAttribute('editwidth',String(Math.round(W*100)/100));m.el.setAttribute('forcewidth','1')}m.el.setAttribute('editheight',String(Math.ceil(y-m.lh-m.pgap+m.lh*.4+4)));m.el.setAttribute('data-lx',String(m.pad));tIndexable(m.el)}
+  if(auto)m.el.setAttribute('editwidth',String(Math.round((avail+2*pad)*100)/100));else{m.el.setAttribute('editwidth',String(Math.round(W*100)/100));m.el.setAttribute('forcewidth','1')}m.el.setAttribute('editheight',String(Math.ceil((yPrev||0)+(m.rL-m.rA+.1)*(lastFs||12)+2)));m.el.setAttribute('data-lx',String(m.pad));tIndexable(m.el)}
 /* the drawn text must have exactly one addressable character per character of its text, or caret and clicks cannot be placed exactly */
 function tIndexable(el){try{var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),n,t=0;while(n=w.nextNode())t+=n.nodeValue.length;if(el.getNumberOfChars&&el.getNumberOfChars()!==t&&!el.hasAttributeNS(XM,'space')){el.setAttributeNS(XM,'space','preserve');el.setAttribute('data-xs','1')}}catch(e){}}
 /* where each character of the text sits among the drawn characters (-1 where it is not drawn, such as a line break) */
@@ -2260,7 +2299,7 @@ document.addEventListener('keydown',function(e){var t=e.target.tagName;if(t==='I
   /* Ctrl+B, I and U format the selected text (Ctrl+U would otherwise open the browser's page source) */
   if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){var kk=e.key.toLowerCase();if(kk==='u'||((kk==='b'||kk==='i')&&hasText())){e.preventDefault();if(hasText()||isTable(sel))tToggle(kk)}}});
 /* formatting buttons must not take the focus from the text being typed, or typing would stop before they act */
-document.addEventListener('mousedown',function(e){if(TED&&e.target.closest&&e.target.closest('#tbold,#titalic,#tunder,#bold,#tstrike,#tcolb,#obcol,#tbig,#tsmall,[data-keepedit]'))e.preventDefault()},true);
+document.addEventListener('mousedown',function(e){if(TED&&e.target.closest&&e.target.closest('#tbold,#titalic,#tunder,#bold,#tstrike,#tcolb,#obcol,#tbig,#tsmall,#tal,#tac,#tar,[data-keepedit]'))e.preventDefault()},true);
 
 /* a new text box: click the Text tool, then type */
 function addText(x,y){if(!svg)return;if(typeof x!=='number'||typeof y!=='number'||!isFinite(x)||!isFinite(y)){if(textOn)setTool('select');else setTool('text');return}var c={x:x,y:y},W=280;
