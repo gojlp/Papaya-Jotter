@@ -1737,7 +1737,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.774',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.775',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -1931,7 +1931,7 @@ function setTextScale(f){tBake(sel,f)}
 function tEdit(fn){if(!hasText()){if(textOn){var d=document.createElementNS(NS,'tspan');d.setAttribute('font-family',TDEF.ff);d.setAttribute('fill',TDEF.col);if(TDEF.b)d.setAttribute('font-weight','bold');if(TDEF.i)d.setAttribute('font-style','italic');if(TDEF.u)d.setAttribute('text-decoration','underline');fn([d]);
     TDEF.ff=(d.getAttribute('font-family')||'Arial').split(',')[0].replace(/['"]/g,'').trim();TDEF.col=d.getAttribute('fill')||'#000000';TDEF.b=TS.b.on(d.getAttribute('font-weight'))?1:0;TDEF.i=TS.i.on(d.getAttribute('font-style'))?1:0;TDEF.u=TS.u.on(d.getAttribute('text-decoration'))?1:0;tDefRefresh()}return}if(sel.getAttribute('locked')){say('Unlock it first to change it.');return}snap();fn(leaves());commit();thumb(cur);drawSel();ui()}
 function clean(l){l.removeAttribute('textLength');l.removeAttribute('lengthAdjust')}
-$('tfont').onchange=function(){var v=this.value;if(!isTable(sel)&&TED&&tRange(function(ns){ns.ff=v},function(){return false}))return;if(isTable(sel)){tblFmt(function(m,r){tEach(m,r,function(x){x.ff=v})});return}tEdit(function(L){L.forEach(function(l){l.setAttribute('font-family',v);clean(l)})})};
+$('tfont').onchange=function(){var v=this.value;if(!isTable(sel)&&TED&&tRange(function(ns){ns.ff=v},function(){return false}))return;if(isTable(sel)){tblFmt(function(m,r){tEach(m,r,function(x){x.ff=v})});return}if(!TED&&tWhole(function(ns){ns.ff=v},function(){return false},true))return;tEdit(function(L){L.forEach(function(l){l.setAttribute('font-family',v);clean(l)})})};
 $('tsize').onchange=function(){var n=parseFloat(this.value);if(!isTable(sel)&&TED&&n>0&&tRange(function(ns){ns.fs=Math.max(4,Math.min(400,n/(tScale(sel)||1)))},function(){return false}))return;if(isTable(sel)){if(n>0)tblFmt(function(m,r){tEach(m,r,function(x){x.fs=Math.max(6,Math.min(120,n))})});return}if(!hasText()&&textOn){if(n>0){TDEF.fs=n;tDefRefresh()}return}tEdit(function(){var c=tSize();if(c>0&&n>0)setTextScale(n/c)})};
 $('tbig').onclick=$('big').onclick=function(){if(!isTable(sel)&&TED&&tRange(function(ns){ns.fs=Math.min(400,Math.round(ns.fs*1.15+.5))},function(){return false}))return;if(isTable(sel)){tblFmt(function(m,r){tEach(m,r,function(x){x.fs=Math.min(120,Math.round((x.fs||m.fs)*1.15+.5))})});return}if(!hasText()&&textOn){TDEF.fs=Math.min(200,Math.round(TDEF.fs*1.15));tDefRefresh();return}tEdit(function(){setTextScale(1.15)})};
 $('tsmall').onclick=$('small').onclick=function(){if(!isTable(sel)&&TED&&tRange(function(ns){ns.fs=Math.max(4,Math.round(ns.fs/1.15-.5))},function(){return false}))return;if(isTable(sel)){tblFmt(function(m,r){tEach(m,r,function(x){x.fs=Math.max(6,Math.round((x.fs||m.fs)/1.15-.5))})});return}if(!hasText()&&textOn){TDEF.fs=Math.max(6,Math.round(TDEF.fs/1.15));tDefRefresh();return}tEdit(function(){setTextScale(1/1.15)})};
@@ -1951,7 +1951,12 @@ function tRange(apply,test){if(!TED)return false;var ta=TED.ta,m=TED.m,a=ta.sele
   R.forEach(function(c){var ns={};for(var q in m.styles[c.s])ns[q]=m.styles[c.s][q];apply(ns,!all);var kk=tSkey(ns);if(key[kk]===undefined){ns.k=kk;key[kk]=m.styles.length;m.styles.push(ns)}c.s=key[kk]});
   tLayout(m,m.W);drawSel();var A=ta.selectionStart,B=ta.selectionEnd;ta.focus();ta.setSelectionRange(A,B);ui();return true}
 function tDecoTok(td,tok,on){var L=(td||'').split(/\s+/).filter(function(x){return x&&x!=='none'&&x!==tok});if(on)L.push(tok);return L.join(' ')}
-function tToggle0(k){if(!isTable(sel)&&TED){var fld=TSF[k],d0=TS[k];if(tRange(function(ns,on){if(k==='u')ns.td=tDecoTok(ns.td,'underline',on);else ns[fld]=on?d0.set:''},function(st){return d0.on(st[fld])}))return}
+/* format a whole text box that is selected but not being typed in: change the styles in the text model and re-wrap, so the box keeps its shape */
+function tWhole(apply,test,newFont){if(!hasText()||isTable(sel)||sel.getAttribute('locked'))return false;var m=tModel(sel),used={};m.paras.forEach(function(P){P.chars.forEach(function(c){if(c.c!==' ')used[c.s]=1})});
+  var idx=Object.keys(used).map(Number);if(!idx.length)return false;var all=idx.every(function(i){return test(m.styles[i])});snap();
+  idx.forEach(function(i){tScl(m,i);var st=m.styles[i];apply(st,!all);st.k=tSkey(st);if(newFont)m.sc[i]=0});m.styles.forEach(function(st,i){if(!used[i]){}});
+  tLayout(m,m.W);commit();thumb(cur);drawSel();ui();return true}
+function tToggle0(k){if(!TED&&tWhole(function(ns,on){if(k==='u')ns.td=tDecoTok(ns.td,'underline',on);else ns[TSF[k]]=on?TS[k].set:''},function(st){return TS[k].on(st[TSF[k]])}))return;if(!isTable(sel)&&TED){var fld=TSF[k],d0=TS[k];if(tRange(function(ns,on){if(k==='u')ns.td=tDecoTok(ns.td,'underline',on);else ns[fld]=on?d0.set:''},function(st){return d0.on(st[fld])}))return}
   if(isTable(sel)){tblFmt(function(m,r){var all=true;tEach(m,r,function(x){if(!x[k])all=false});tEach(m,r,function(x){x[k]=all?0:1})});return}var d=TS[k];tEdit(function(L){var all=L.every(function(l){return d.on(l.getAttribute(d.attr))});
   L.forEach(function(l){if(all)l.removeAttribute(d.attr);else l.setAttribute(d.attr,d.set);clean(l)})})}
 /* formatting several selected text boxes at once: the same change is made to each one, as a single undo step */
@@ -2026,12 +2031,12 @@ function tModel(el){
   all.forEach(function(l){var pi=0;for(var i=0;i<kids.length;i++)if(kids[i].contains(l)){pi=i;break}paras[pi].L.push(l)});
   /* a line that ends with a SMART soft return (a deliberate line break inside a paragraph) starts a new line group, so it is not joined into the flowing text */
   var np=[];paras.forEach(function(P){var cu={node:P.node,just:P.just,L:[]};np.push(cu);P.L.forEach(function(l,i){cu.L.push(l);if(l.getAttribute('append-soft-return')==='1'&&i<P.L.length-1){cu.soft=true;cu={node:P.node,just:P.just,L:[]};np.push(cu)}})});paras=np;
-  var styles=[],skey={},xs=[],y0=null,lhs=[],anyAnchor=false;
+  var styles=[],skey={},xs=[],nl=0,y0=null,lhs=[],anyAnchor=false;
   function sidx(l){var s={fs:parseFloat(upAttr(l,'font-size',el))||16,ff:upAttr(l,'font-family',el)||'Arial',fw:upAttr(l,'font-weight',el)||'',fst:upAttr(l,'font-style',el)||'',td:upAttr(l,'text-decoration',el)||'',fill:upAttr(l,'fill',el)||'#000000'};
     s.k=JSON.stringify(s);if(skey[s.k]===undefined){skey[s.k]=styles.length;styles.push(s)}return skey[s.k]}
   paras.forEach(function(P){P.chars=[];P.cont=P.L.length?P.L[0].parentNode:P.node;P.firstY=null;P.lastY=null;var prevY=null,prevT='',prevS=0;
     P.L.forEach(function(l){var s=sidx(l),t=l.textContent,y=parseFloat(l.getAttribute('y'))||0,an=upAttr(l,'text-anchor',el);
-      if(y0===null)y0=y;if(P.firstY===null)P.firstY=y;xs.push(parseFloat(l.getAttribute('x'))||0);if(an&&an!=='start')anyAnchor=true;
+      if(y0===null)y0=y;if(P.firstY===null)P.firstY=y;if(P.just!=='center'&&P.just!=='right')xs.push(parseFloat(l.getAttribute('x'))||0);else nl++;if(an&&an!=='start')anyAnchor=true;
       if(prevY!==null&&y!==prevY){lhs.push(y-prevY);if(!/\s$/.test(prevT)&&!/^\s/.test(t))P.chars.push({c:' ',s:prevS})}
       for(var i=0;i<t.length;i++)P.chars.push({c:t[i],s:s,lf:l,lo:i});
       prevY=y;prevT=t;prevS=s;P.lastY=y})});
@@ -2039,17 +2044,43 @@ function tModel(el){
   var lh=lhs.filter(function(d){return d>0.5}).sort(function(a,b){return a-b})[0]||mfs*1.25;
   var cnt={};paras.forEach(function(P){P.chars.forEach(function(c){if(c.c!==' ')cnt[c.s]=(cnt[c.s]||0)+1})});var ref=mfs,bestc=-1;styles.forEach(function(st,i){if((cnt[i]||0)>bestc){bestc=cnt[i]||0;ref=st.fs}});var lhr=lh/(ref||mfs);
   var pgap=0;for(var i=0;i+1<paras.length;i++){if(paras[i+1].node!==paras[i].node&&paras[i].lastY!==null&&paras[i+1].firstY!==null){pgap=Math.max(0,paras[i+1].firstY-paras[i].lastY-lh);break}}
-  var dl=parseFloat(el.getAttribute('data-lx')),pad=dl>=0?dl:(anyAnchor||!xs.length?8:Math.min.apply(null,xs));
-  return {el:el,paras:paras,styles:styles,leaves:all,y0:y0===null?mfs:y0,lh:lh,lhr:lhr,pgap:pgap,pad:pad,W:parseFloat(el.getAttribute('editwidth'))||tFrame(el).W,fw0:el.getAttribute('forcewidth')}}
+  var dl=parseFloat(el.getAttribute('data-lx')),pad=dl>=0?dl:(anyAnchor||(!xs.length&&!nl)?8:xs.length?Math.min.apply(null,xs):0);
+  var M0={el:el,paras:paras,styles:styles,leaves:all,y0:y0===null?mfs:y0,lh:lh,lhr:lhr,pgap:pgap,pad:pad,W:parseFloat(el.getAttribute('editwidth'))||tFrame(el).W,fw0:el.getAttribute('forcewidth')};tCal(M0);tOrig(M0);return M0}
+/* remember how each paragraph was laid out when editing began, so paragraphs the user does not change are never re-wrapped */
+/* the box's own size attributes as they were when editing began (put back when the text ends up laid out exactly as it was) */
+function tRestoreBox(m){if(!m.box0)return;['editwidth','editheight','forcewidth','data-lx'].forEach(function(a,i){var v=m.box0[i];if(v===null)m.el.removeAttribute(a);else m.el.setAttribute(a,v)})}
+function tOrig(m){m.box0=['editwidth','editheight','forcewidth','data-lx'].map(function(a){return m.el.getAttribute(a)});m.np0=m.paras.length;m.origs=[];m.paras.forEach(function(P){P.O0=null;if(!P.chars.length){P.O0={chars:[],keys:[],lf:[],soft:!!P.soft,just:P.just,W:m.W,lines:[],firstY:null,lastY:null,mx0:0,P:P,placed:true,empty:true};return}if(!P.L||!P.L.length)return;
+  var lines=[],ly={},inL=new Map();P.L.forEach(function(l){var y=parseFloat(l.getAttribute('y'))||0,k=y.toFixed(2);if(!ly[k]){ly[k]={y:y,L:[]};lines.push(ly[k])}ly[k].L.push(l);inL.set(l,lines.indexOf(ly[k]))});
+  var mx0=0;P.chars.forEach(function(c){if(c.lf&&inL.get(c.lf)===0&&c.c!==' ')mx0=Math.max(mx0,m.styles[c.s].fs)});
+  /* the drawn width of the widest line (without its trailing spaces), so a box that sizes itself to its text keeps its width */
+  var wp=0;lines.forEach(function(ln){var lf=1e9,rt=-1e9,last=null;ln.L.forEach(function(l){var x=parseFloat(l.getAttribute('x'))||0,tl=parseFloat(l.getAttribute('textLength'));if(!(tl>=0))tl=NaN;lf=Math.min(lf,x);if(!isNaN(tl)&&x+tl>=rt){rt=x+tl;last=l}});
+    if(!last)return;wp=Math.max(wp,rt-lf)});
+  var O={chars:P.chars.slice(),keys:P.chars.map(function(c){return tSkey(m.styles[c.s])}),lf:P.chars.map(function(c){return [c.lf||null,c.lo]}),soft:!!P.soft,just:P.just,W:m.W,lines:lines,firstY:P.firstY,lastY:P.lastY,mx0:mx0,wp:wp,P:P,placed:true};
+  P.O0=O;m.origs.push(O)})}
+function tOrigOf(m,P){if(!m.origs)return null;if(P.chars.length){var c0=P.chars[0];for(var i=0;i<m.origs.length;i++)if(m.origs[i].chars[0]===c0)return m.origs[i];return null}
+  return m.paras.length===m.np0&&P.O0&&P.O0.empty?P.O0:null}
+function tSame(m,P,O,W){if(P.chars.length!==O.chars.length||!!P.soft!==O.soft||P.just!==O.just)return false;if(W!==null&&Math.abs(W-O.W)>.5&&!(m.fw0==='0'&&O.just==='left'))return false;
+  for(var i=0;i<P.chars.length;i++){var c=P.chars[i];if(c!==O.chars[i]||tSkey(m.styles[c.s])!==O.keys[i])return false}return true}
+/* the original app stores how wide it drew each run of text (textLength). Fonts measure a little differently here, so learn the ratio for each style and lay text out at the original app's widths: re-wrapping then reproduces its line breaks instead of reflowing the box */
+function tCal(m){var acc={},seen=new Map();m.sc=[];
+  m.paras.forEach(function(P){P.chars.forEach(function(c){if(!c.lf)return;var e=seen.get(c.lf);if(!e){e={s:c.s,nat:0};seen.set(c.lf,e)}e.nat+=tcw(m,c.s,c.c)})});
+  seen.forEach(function(e,l){var tl=parseFloat(l.getAttribute('textLength'));if(!(tl>0)||!(e.nat>1)||/\t/.test(l.textContent))return;var r=tl/e.nat;if(r<.4||r>2.5)return;var a=acc[e.s]||(acc[e.s]=[0,0]);a[0]+=tl;a[1]+=e.nat});
+  Object.keys(acc).forEach(function(s){m.sc[s]=acc[s][0]/acc[s][1]})}
+function tScl(m,s){if(!m.sc)m.sc=[];var v=m.sc[s];if(v>0)return v;var st=m.styles[s],best=0,bs=-1;
+  if(st)m.styles.forEach(function(o,j){var r=m.sc[j];if(!(r>0)||o.ff!==st.ff)return;var sc=(o.fw===st.fw?2:0)+(o.fst===st.fst?1:0)+(o.fs===st.fs?1:0);if(sc>bs){bs=sc;best=r}});
+  return m.sc[s]=best||1}
+function tcwS(m,s,ch){return tcw(m,s,ch)*tScl(m,s)}
 
 /* break one paragraph into lines that fit the width */
-function tWrap(m,chars,avail){var lines=[],line=[],w=0,i=0,n=chars.length;
+/* tab stops in the original app are every 32 units from the left of the text box */
+function tTabW(x){return (Math.floor(x/32+1e-6)+1)*32-x}
+function tWrap(m,chars,avail){var lines=[],line=[],w=0,i=0,n=chars.length,ws=function(c){return c===' '||c==='\t'};
   while(i<n){var j=i;
-    if(chars[i].c===' '){while(j<n&&chars[j].c===' ')j++;if(line.length)for(var q=i;q<j;q++){line.push(chars[q]);w+=tcw(m,chars[q].s,' ')}i=j;continue}
-    while(j<n&&chars[j].c!==' ')j++;
-    var ww=0;for(var q2=i;q2<j;q2++)ww+=tcw(m,chars[q2].s,chars[q2].c);
+    if(ws(chars[i].c)){while(j<n&&ws(chars[j].c))j++;for(var q=i;q<j;q++){line.push(chars[q]);w+=chars[q].c==='\t'?tTabW(m.pad+w):tcwS(m,chars[q].s,' ')}i=j;continue}
+    while(j<n&&!ws(chars[j].c))j++;
+    var ww=0;for(var q2=i;q2<j;q2++)ww+=tcwS(m,chars[q2].s,chars[q2].c);
     if(line.length&&w+ww>avail){lines.push(line);line=[];w=0}
-    if(ww>avail){for(var q3=i;q3<j;q3++){var c=chars[q3],cwid=tcw(m,c.s,c.c);if(w+cwid>avail&&line.length){lines.push(line);line=[];w=0}line.push(c);w+=cwid}}
+    if(ww>avail){for(var q3=i;q3<j;q3++){var c=chars[q3],cwid=tcwS(m,c.s,c.c);if(w+cwid>avail&&line.length){lines.push(line);line=[];w=0}line.push(c);w+=cwid}}
     else{for(var q4=i;q4<j;q4++)line.push(chars[q4]);w+=ww}
     i=j}
   lines.push(line);return lines}
@@ -2059,26 +2090,49 @@ function tLine(m,line,P,y,pad,avail,out){
   var trail=0,tr0=null;while(line.length&&line[line.length-1].c===' '){tr0=line.pop();trail++}
   if(!line.length)return;
   var runs=[],cur=null,lw=0;
-  line.forEach(function(c){var w=tcw(m,c.s,c.c);lw+=w;if(cur&&cur.s===c.s){cur.t+=c.c;cur.w+=w;cur.cs.push(c)}else{cur={s:c.s,t:c.c,w:w,cs:[c]};runs.push(cur)}});
+  /* tabs get a run of their own (as in the original app) that reaches the next tab stop */
+  line.forEach(function(c){var tb=c.c==='\t',w=tb?tTabW(pad+lw):tcwS(m,c.s,c.c);lw+=w;if(cur&&cur.s===c.s&&cur.tb===tb){cur.t+=c.c;cur.w+=w;cur.cs.push(c)}else{cur={s:c.s,t:c.c,w:w,cs:[c],tb:tb};runs.push(cur)}});
   var x0=P.just==='center'?pad+(avail-lw)/2:P.just==='right'?pad+avail-lw:pad;
   runs.forEach(function(r){var st=m.styles[r.s],l=document.createElementNS(NS,'tspan');
     l.setAttribute('fill',st.fill);l.setAttribute('font-size',st.fs);l.setAttribute('font-family',st.ff);
     if(st.fw)l.setAttribute('font-weight',st.fw);if(st.fst)l.setAttribute('font-style',st.fst);if(st.td)l.setAttribute('text-decoration',st.td);
-    l.setAttribute('x',Math.round(x0*100)/100);l.setAttribute('y',Math.round(y*100)/100);l.textContent=r.t;r.cs.forEach(function(ch,q){ch.lf=l;ch.lo=q});
+    l.setAttribute('x',Math.round(x0*100)/100);l.setAttribute('y',Math.round(y*100)/100);l.textContent=r.t;l.setAttribute('textLength',r.w.toFixed(2));l.setAttribute('lengthAdjust','spacingAndGlyphs');l.setAttribute('data-la','1');r.cs.forEach(function(ch,q){ch.lf=l;ch.lo=q});
     (P.wrap||P.cont||P.node).appendChild(l);out.push(l);x0+=r.w});
   /* the original app joins wrapped lines back into one paragraph, so the space at the wrap must stay in the text (it takes no room here) */
-  if(trail&&out.length){var lastL=out[out.length-1];lastL.textContent+=' ';if(tr0){tr0.lf=lastL;tr0.lo=lastL.textContent.length-1}}}
-function tLayout(m,W){var pad=m.pad,avail=Math.max(W-2*pad,24)-2,out=[],y=m.y0,tFirst=0;
+  if(trail&&out.length){var lastL=out[out.length-1];lastL.textContent+=' ';var tl0=parseFloat(lastL.getAttribute('textLength'));if(tl0>0&&tr0)lastL.setAttribute('textLength',(tl0+tcwS(m,tr0.s,' ')).toFixed(2));if(tr0){tr0.lf=lastL;tr0.lo=lastL.textContent.length-1}}}
+function tLayout(m,W){var pad=m.pad,auto=m.fw0==='0',avail=Math.max(W-2*pad,24)+.5,out=[],y=m.y0,tFirst=0;
+  /* a box without a set width (forcewidth 0) never wraps: it is as wide as its longest line, as in the original app */
+  if(auto){avail=0;m.paras.forEach(function(P){var O=tOrigOf(m,P);if(O&&O.wp>0&&tSame(m,P,O,null)){avail=Math.max(avail,O.wp);return}var w=0;P.chars.forEach(function(c){var q=c.c==='\t'?tTabW(pad+w):tcwS(m,c.s,c.c);w+=q});avail=Math.max(avail,w)});avail=Math.max(avail,8)+.01}
+  /* nothing to re-wrap (e.g. a letter typed and deleted again): leave the drawn text exactly as it is */
+  if(m.paras.length===m.np0&&m.paras.every(function(P){var O=tOrigOf(m,P);return O&&O.placed&&tSame(m,P,O,auto?null:W)})){
+    m.paras.forEach(function(P){var O=tOrigOf(m,P);P.chars.forEach(function(c,i){c.lf=O.lf[i][0];c.lo=O.lf[i][1]})});tRestoreBox(m);return}
   m.paras.forEach(function(P){P.chars.forEach(function(ch){ch.lf=null})});
   (m.leaves||[]).forEach(function(l){if(l.parentNode)l.parentNode.removeChild(l)});
+  (m.origs||[]).forEach(function(O){O.placed=false});
   /* the old line wrappers are now empty: remove them so the file has no stray empty <tspan/> (the original app can misplace such text) */
   m.paras.forEach(function(P){if(P.node===m.el||!P.L||!P.L.length)return;P.lw=true;
     var ch=true;while(ch){ch=false;Array.prototype.slice.call(P.node.querySelectorAll('tspan')).forEach(function(w){if((!w.attributes.length||w.getAttribute('textLength')==='0.00')&&!w.firstChild&&w.parentNode){w.parentNode.removeChild(w);ch=true}})}});
-  m.paras.forEach(function(P,pi){var n0=out.length;tWrap(m,P.chars,avail).forEach(function(line){var mx=0;line.forEach(function(ch){if(ch.c!==' ')mx=Math.max(mx,m.styles[ch.s].fs)});var ex=Math.max(0,(m.lhr||0)*mx-m.lh);if(!out.length&&!tFirst){tFirst=1;y-=ex}y+=ex;tLine(m,line,P,y,pad,avail,out);y+=m.lh});
+  var D=0,prevKept=true,moved=false;
+  m.paras.forEach(function(P,pi){var n0=out.length,O=tOrigOf(m,P),kept=!!O&&tSame(m,P,O,auto?avail+2*pad:W);
+    if(kept){
+      /* this paragraph was not changed: put back the original lines exactly where they were (moved up or down only if an edited paragraph above changed height) */
+      if(!O.lines.length){O.placed=true;y+=m.lh}else{
+      if(!prevKept){var ex0=Math.max(0,(m.lhr||0)*O.mx0-m.lh);D=y+ex0-O.firstY}
+      if(Math.abs(D)>.005)moved=true;O.placed=Math.abs(D)<=.005;
+      O.lines.forEach(function(ln){var host=P.cont||P.node;if(P.lw&&P.node!==m.el){host=document.createElementNS(NS,'tspan');P.node.appendChild(host)}
+        ln.L.forEach(function(l){l.setAttribute('y',String(Math.round((ln.y+D)*100)/100));host.appendChild(l);out.push(l)})});
+      P.chars.forEach(function(c,i){c.lf=O.lf[i][0];c.lo=O.lf[i][1]});
+      y=O.lastY+D+m.lh;tFirst=1;prevKept=true}}
+    else{moved=true;var lines=tWrap(m,P.chars,avail),mx0=0;(lines[0]||[]).forEach(function(ch){if(ch.c!==' ')mx0=Math.max(mx0,m.styles[ch.s].fs)});
+      /* an edited paragraph starts where it started before (its own edit cannot move its first line) */
+      if(O&&O.firstY!==null&&prevKept){y=O.firstY+D-Math.max(0,(m.lhr||0)*mx0-m.lh);tFirst=1}
+      lines.forEach(function(line){var mx=0;line.forEach(function(ch){if(ch.c!==' ')mx=Math.max(mx,m.styles[ch.s].fs)});var ex=Math.max(0,(m.lhr||0)*mx-m.lh);if(!out.length&&!tFirst){tFirst=1;y-=ex}y+=ex;tLine(m,line,P,y,pad,avail,out);y+=m.lh});
+      prevKept=false}
     if(P.soft&&out.length>n0)out[out.length-1].setAttribute('append-soft-return','1');
     var nx=m.paras[pi+1];if(!(nx&&nx.node===P.node))y+=m.pgap});
   m.leaves=out;
-  m.el.setAttribute('editwidth',String(Math.round(W)));m.el.setAttribute('forcewidth','1');m.el.setAttribute('editheight',String(Math.ceil(y-m.lh-m.pgap+m.lh*.4+4)));m.el.setAttribute('data-lx',String(m.pad));tIndexable(m.el)}
+  if(!moved){tRestoreBox(m);tIndexable(m.el);return}
+  if(auto)m.el.setAttribute('editwidth',String(Math.round((avail+2*pad)*100)/100));else{m.el.setAttribute('editwidth',String(Math.round(W*100)/100));m.el.setAttribute('forcewidth','1')}m.el.setAttribute('editheight',String(Math.ceil(y-m.lh-m.pgap+m.lh*.4+4)));m.el.setAttribute('data-lx',String(m.pad));tIndexable(m.el)}
 /* the drawn text must have exactly one addressable character per character of its text, or caret and clicks cannot be placed exactly */
 function tIndexable(el){try{var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),n,t=0;while(n=w.nextNode())t+=n.nodeValue.length;if(el.getNumberOfChars&&el.getNumberOfChars()!==t&&!el.hasAttributeNS(XM,'space')){el.setAttributeNS(XM,'space','preserve');el.setAttribute('data-xs','1')}}catch(e){}}
 /* where each character of the text sits among the drawn characters (-1 where it is not drawn, such as a line break) */
@@ -2091,7 +2145,7 @@ function tMap(m){var F=tFlat(m),str=F.map(function(c){return c.c}).join(''),el=m
 /* replace the text but keep the formatting around the edit */
 function tFlat(m){var F=[];m.paras.forEach(function(P,i){P.chars.forEach(function(c){F.push(c)});if(i<m.paras.length-1)F.push({c:'\n',s:P.chars.length?P.chars[P.chars.length-1].s:0,soft:!!P.soft})});return F}
 function tText(m){return tFlat(m).map(function(c){return c.c}).join('')}
-function tSetText(m,txt,hint){var F=tFlat(m),a=F.map(function(c){return c.c}).join(''),b=txt.replace(/\r/g,'').replace(/\t/g,' ');
+function tSetText(m,txt,hint){var F=tFlat(m),a=F.map(function(c){return c.c}).join(''),b=txt.replace(/\r/g,'');
   var A=a.length,B=b.length,p=0,s=0,hit=false;
   if(hint&&hint.n===A&&hint.s<=hint.e&&hint.e<=A){var ins=B-(A-(hint.e-hint.s));if(ins>=0&&a.slice(0,hint.s)===b.slice(0,hint.s)&&a.slice(hint.e)===b.slice(hint.s+ins)){p=hint.s;s=A-hint.e;hit=true}}
   if(!hit){while(p<A&&p<B&&a[p]===b[p])p++;while(s<A-p&&s<B-p&&a[A-1-s]===b[B-1-s])s++}
@@ -2116,7 +2170,7 @@ function tSetTextParas(m,txt){var maj=m.paras.map(function(P){var c={},best=null
 /* typing in place */
 function editText(){if(ted||!hasText())return;var fresh=arguments[0]===true;
   if(sel.getAttribute('locked')){say('Unlock it first to edit it.');return}
-  var el=sel,m=tModel(el);if(!m.styles.length){say('This text box has no editable text.');return}tIndexable(el);try{tLayout(m,m.W)}catch(e){}
+  var el=sel,m=tModel(el);if(!m.styles.length){say('This text box has no editable text.');return}tIndexable(el);
   var ctm=el.getScreenCTM(),k=ctm.a||1,s0=m.styles[0],orig=tText(m),ta=document.createElement('textarea'),css=ta.style;
   ta.className='tedit';ta.setAttribute('aria-label','Edit text');ta.spellcheck=true;
   css.left=ctm.e+'px';css.top=ctm.f+'px';css.width=(m.W*k)+'px';css.fontFamily=s0.ff;css.fontSize=(s0.fs*k)+'px';css.lineHeight=(m.lh*k)+'px';css.color='transparent';css.caretColor=s0.fill;
@@ -2814,7 +2868,7 @@ function colourWheel(anchor,start,onPick){
   sync()}
 
 /* Every colour box in Papaya opens the same colour wheel, never the browser's own picker */
-document.addEventListener('click',function(e){var t=e.target;if(!t||t.tagName!=='INPUT'||t.type!=='color'||t.__wheel)return;e.preventDefault();e.stopPropagation();
+document.addEventListener('click',function(e){var t=e.target;if(!t||t.tagName!=='INPUT'||t.type!=='color'||t.__wheel||(t.closest&&t.closest('#tcolb')))return;e.preventDefault();e.stopPropagation();
   var an=(t.closest&&t.closest('label,button'))||t,r=an.getBoundingClientRect();if(!r.width&&!r.height){r=t.getBoundingClientRect()}
   var a=an;if(!r.width&&!r.height){a=document.body}
   colourWheel(a,t.value,function(c){t.value=c;t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new Event('change',{bubbles:true}))})},true);
