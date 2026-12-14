@@ -1737,7 +1737,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.775',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.776',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -1865,7 +1865,7 @@ var USER_GUIDES=[
   ['What it can do','Translate a notebook, make a quiz from it, or turn a lesson plan into slides. Text you choose is sent to the service you picked. Never put pupil information into AI: anything you send may be used to train it, and AI makes mistakes, so check everything before using it.']]]
 ];
 var MENUS=[
-['File',[['New',function(){confirmLoseChanges(newNotebook,'Start new')}],['Open…',function(){confirmLoseChanges(openFile,'Open')}],['Recent files…',recentDlg],null,['Save',K('save'),E('save'),'Ctrl+S'],['Save as…',function(){save(true)},E('save'),'Ctrl+Shift+S'],['Export',[['As PowerPoint (.pptx)…',expPptx,E('exp')],['As PDF or PNG image…',K('exp'),E('exp')],['As flat .notebook (for other readers)…',saveSmartCopy,E('save')]]],['Print…',printDlg,E('exp'),'Ctrl+P'],null,['Show file contents',K('raw'),E('raw')]]],
+['File',[['New',function(){confirmLoseChanges(newNotebook,'Start new')}],['Open…',function(){confirmLoseChanges(openFile,'Open')}],['Open in new window…',openNewWindow],['Recent files…',recentDlg],null,['Save',K('save'),E('save'),'Ctrl+S'],['Save as…',function(){save(true)},E('save'),'Ctrl+Shift+S'],['Export',[['As PowerPoint (.pptx)…',expPptx,E('exp')],['As PDF or PNG image…',K('exp'),E('exp')],['As flat .notebook (for other readers)…',saveSmartCopy,E('save')]]],['Print…',printDlg,E('exp'),'Ctrl+P'],null,['Show file contents',K('raw'),E('raw')]]],
 ['Edit',[['Undo',K('undo'),E('undo'),'Ctrl+Z'],['Redo',K('redo'),E('redo'),'Ctrl+Y'],null,['Cut',function(){K('copy')();K('del')()},hasSel,'Ctrl+X'],['Copy',K('copy'),hasSel,'Ctrl+C'],['Paste',K('paste'),E('paste'),'Ctrl+V'],['Duplicate',K('dup'),hasSel],['Delete',K('del'),hasSel,'Del'],['Select all',function(){selAll()},hasPage,'Ctrl+A'],null,['Find text…',K('find'),E('find')],null,['Delete page',K('pdel'),E('pdel')],['Move page earlier',K('pleft'),E('pleft')],['Move page later',K('pright'),E('pright')]]],
 ['View',[[function(){return curTab==='sorter'?'Hide page sorter':'Show page sorter'},function(){curTab==='sorter'?closePanel():openTab('sorter')}],[FITLABEL,K('fit'),E('fit')],['Present',K('pres'),E('pres')],null,['Previous page',K('prev'),E('prev')],['Next page',K('next'),E('next')]]],
 ['Insert',[['Text box…',K('addt'),hasPage],['Image…',function(){$('imgf').click()},hasPage],['Table…',K('tblb'),hasPage],['Sound or video…',function(){$('medf').click()},hasPage],['Gallery',function(){openTab('gallery')}],null].concat(SHAPES,[null,['Blank page',K('padd'),E('padd')],['Link on selected object…',K('link'),hasSel]])],
@@ -2459,6 +2459,18 @@ async function openFile(){
       await load(f);saveHandle=/\.notebook$/i.test(f.name)?hs[0]:null;recentAdd(hs[0]);return}
     catch(e){if(e&&e.name==='AbortError')return}}
   $('file').click()}
+/* File > Open in new window: choose the file here, then hand it to a fresh Papaya window (this window keeps its lesson) */
+var NW_TYPES=[{description:'Lesson file (.notebook), PDF, PowerPoint or Word',accept:{'application/octet-stream':['.notebook','.zip','.pdf','.pptx','.docx']}}];
+function nwOpen(item){var w=null;try{w=window.open(location.href.split('#')[0]+'#papaya-newwin','_blank')}catch(e){}if(!w)return false;
+  var done=false;function onm(e){if(e.source!==w||!e.data||e.data.papaya!=='ready')return;window.removeEventListener('message',onm);done=true;
+    try{w.postMessage({papaya:'open',file:item.f,handle:item.h||null},'*')}catch(x){w.postMessage({papaya:'open',file:item.f},'*')}}
+  window.addEventListener('message',onm);setTimeout(function(){if(!done)window.removeEventListener('message',onm)},120000);return true}
+async function openNewWindow(){var f=null,h=null;
+  if(window.showOpenFilePicker){try{var hs=await showOpenFilePicker({types:NW_TYPES});h=hs[0];f=await h.getFile()}catch(e){if(e&&e.name==='AbortError')return;h=null}}
+  if(!f){f=await new Promise(function(res){var i=document.createElement('input');i.type='file';i.accept='.notebook,.zip,.pdf,.pptx,.docx';i.onchange=function(){res(i.files&&i.files[0]||null)};i.click()});if(!f)return}
+  var item={f:f,h:h};if(nwOpen(item)){say('Opening '+f.name+' in a new window.');return}
+  /* the browser only allows a new window straight after a click, so ask for one more click */
+  dialog('Ready to open "'+f.name+'" in a new window.',[],'Open in new window',function(){if(nwOpen(item))say('Opening '+f.name+' in a new window.');else say('Your browser blocked the new window. Allow pop-ups for Papaya, then try again.')})}
 
 /* tool shortcut keys: V select, P pen, H highlighter, E eraser, T text */
 document.addEventListener('keydown',function(e){
@@ -6992,6 +7004,11 @@ var _omG=OMENU;OMENU=function(){if(sel&&sel.getAttribute('locked')&&!isTable(sel
   setTimeout(check,4000);setInterval(check,30*60e3);document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
   /* a .notebook double-clicked in the file manager opens in this app (installed app only) */
   if('launchQueue' in window){launchQueue.setConsumer(async function(p){try{if(!p||!p.files||!p.files.length)return;var h=p.files[0],f=await h.getFile();confirmLoseChanges(async function(){await load(f);saveHandle=/\.notebook$/i.test(f.name)?h:null;try{recentAdd(h)}catch(e){}},'Open')}catch(e){say('Could not open that file: '+(e&&e.message||e))}})}
+  /* a window opened by File > Open in new window: ask the window that opened it for the file */
+  if(/#papaya-newwin$/.test(location.href)&&window.opener){try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
+    var nwOp=window.opener;window.addEventListener('message',async function(e){if(e.source!==nwOp||!e.data||e.data.papaya!=='open'||!e.data.file)return;
+      try{var f=e.data.file,h=e.data.handle||null;await load(f);saveHandle=h&&/\.notebook$/i.test(f.name)?h:null;if(h){try{recentAdd(h)}catch(x){}}}catch(x){say('Could not open that file: '+(x&&x.message||x))}});
+    try{nwOp.postMessage({papaya:'ready'},'*')}catch(e){}}
 })();
 /* ---- A locked object shows only its box, a padlock (click it to unlock) and the arrow menu ---- */
 function lockHandles(g,k,a,b){var C='#1a73c8';function set(n,at){at.forEach(function(v){n.setAttribute(v[0],v[1])});return n}
