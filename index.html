@@ -878,7 +878,7 @@ function down(e){if(ted&&TED&&TED.hold&&!(e.target.closest&&e.target.closest('#t
     (svg.querySelector('g.foreground')||svg).appendChild(el);if(!hlOn&&penKind!=='pen')el.setAttribute('data-fade','1');drag={mode:'pen',el:el,d:q.x.toFixed(2)+','+q.y.toFixed(2)+' ',moved:true};sel=null;svg.setPointerCapture(e.pointerId);drawSel();ui();return}
   if(mDown(e))return;if(e.target.getAttribute&&e.target.getAttribute('data-h')){
     var bb=sel.getBBox(),hn=e.target.getAttribute('data-h'),inv=sel.getScreenCTM().inverse(),ls=function(x,y){var q=svg.createSVGPoint();q.x=x;q.y=y;return q.matrixTransform(inv)},hs=svg.getScreenCTM(),hq=svg.createSVGPoint();hq.x=+e.target.getAttribute('cx');hq.y=+e.target.getAttribute('cy');hq=hq.matrixTransform(hs);var hl=ls(hq.x,hq.y),bw0=bb.width||1,bh0=bb.height||1,fx=(hl.x-(bb.x+bb.width/2))/(bw0/2),fy=(hl.y-(bb.y+bb.height/2))/(bh0/2);fx=fx>.5?1:fx<-.5?-1:0;fy=fy>.5?1:fy<-.5?-1:0;if(!fx&&!fy)fx=fy=1;
-    drag={mode:'size',s:pt(e),bb:bb,inv:inv,l0:ls(e.clientX,e.clientY),fx:fx,fy:fy,corner:hn.length===2,d:sel.getAttribute(sel.tagName==='polyline'?'points':'d'),w:sel.getAttribute('width'),h:sel.getAttribute('height'),l:['x1','y1','x2','y2'].map(function(a){return parseFloat(sel.getAttribute(a))}),moved:false};
+    drag={mode:'size',s:pt(e),bb:bb,inv:inv,l0:ls(e.clientX,e.clientY),fx:fx,fy:fy,corner:hn.length===2,d:sel.getAttribute(sel.tagName==='polyline'?'points':'d'),w:sel.getAttribute('width'),h:sel.getAttribute('height'),ix:parseFloat(sel.getAttribute('x'))||0,iy:parseFloat(sel.getAttribute('y'))||0,l:['x1','y1','x2','y2'].map(function(a){return parseFloat(sel.getAttribute(a))}),moved:false};
   }else{
     var t=topE(e);if(e.pointerType==='touch'&&!(AUTO&&TP.auto)&&(t!==sel||!t)){drag={mode:'scroll',y:e.clientY,st:$('stage').scrollTop,tap:t,moved:false};svg.setPointerCapture(e.pointerId);return}sel=t;
     if(!t){drawSel();ui();return}
@@ -905,7 +905,8 @@ function move(e){if(drag&&(drag.mode==='move'||drag.mode==='size'||drag.mode==='
     var nw=Math.max(4,R-L),nh=Math.max(4,Bt-T),sx=drag.fx?nw/bw:1,sy=drag.fy?nh/bh:1;
     if(drag.corner&&(sel.tagName==='image'||e.shiftKey)){var u=Math.abs(sx-1)>=Math.abs(sy-1)?sx:sy;sx=sy=Math.max(.02,u)}
     var ax=drag.fx>0?B.x:drag.fx<0?B.x+B.width:0,ay=drag.fy>0?B.y:drag.fy<0?B.y+B.height:0,X=function(v){return ax+(v-ax)*sx},Y=function(v){return ay+(v-ay)*sy};
-    if(sel.tagName==='image'){var ix=parseFloat(sel.getAttribute('x'))||0,iy=parseFloat(sel.getAttribute('y'))||0;sel.setAttribute('x',X(ix));sel.setAttribute('y',Y(iy));sel.setAttribute('width',parseFloat(drag.w)*sx);sel.setAttribute('height',parseFloat(drag.h)*sy)}
+    /* scale from where the image was when the drag began (re-reading its moved position each time made it run away when dragging a left or top handle) */
+    if(sel.tagName==='image'){sel.setAttribute('x',X(drag.ix));sel.setAttribute('y',Y(drag.iy));sel.setAttribute('width',parseFloat(drag.w)*sx);sel.setAttribute('height',parseFloat(drag.h)*sy)}
     else if(sel.tagName==='line'){var Q=drag.l;sel.setAttribute('x1',X(Q[0]));sel.setAttribute('y1',Y(Q[1]));sel.setAttribute('x2',X(Q[2]));sel.setAttribute('y2',Y(Q[3]))}
     else{var n=0;sel.setAttribute(sel.tagName==='polyline'?'points':'d',drag.d.replace(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi,function(v){var o=n++%2?Y(+v):X(+v);return Math.round(o*1e4)/1e4}))}
   }
@@ -1748,7 +1749,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.779',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.780',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
