@@ -722,6 +722,7 @@ function pfixDom(sv){
   Array.prototype.forEach.call(sv.querySelectorAll('text[editwidth]'),function(t){if(/scale\(/.test(t.getAttribute('transform')||'')){try{tBake(t,1)}catch(e){}}});
   Array.prototype.forEach.call(sv.querySelectorAll('text'),function(t){if(t.hasAttributeNS(XM,'space'))return;var ok=true,need=false;(function w(n){for(var c=n.firstChild;c;c=c.nextSibling){if(c.nodeType===3){if(n.children.length&&!c.nodeValue.trim())ok=false;else if(/\s\s|^\s|\s$/.test(c.nodeValue))need=true}else if(c.nodeType===1)w(c)}})(t);if(ok&&need){t.setAttributeNS(XM,'xml:space','preserve');t.setAttribute('data-xs','1')}});
   Array.prototype.forEach.call(sv.querySelectorAll('tspan[textLength]:not([lengthAdjust])'),function(t){t.setAttribute('lengthAdjust','spacingAndGlyphs');t.setAttribute('data-la','1')});
+  try{var fs0={};Array.prototype.forEach.call(sv.querySelectorAll('text [font-family]'),function(t){fs0[t.getAttribute('font-family')]=1});Object.keys(fs0).forEach(function(f){tFontKnow(f)})}catch(e){}
   /* SMART stores a bullet as a '·' in the font '·Times New Roman' and draws it as a round bullet: show it that way (put back when saving) */
   Array.prototype.forEach.call(sv.querySelectorAll('text tspan[font-family]'),function(t){if(!t.children.length&&/^\u00b7/.test(t.getAttribute('font-family'))&&t.textContent==='\u00b7'){t.textContent='\u2022';t.setAttribute('data-bul','1')}});
   /* text laid out by an older Papaya (no textLength) is laid out again by the original app's rules, as SMART does when it opens the file */
@@ -768,7 +769,7 @@ function show0(i){
     if(present)applyPresent();
     svg.addEventListener('click',function(e){if(present)tapPresent(e);else tapEdit(e)});
     svg.addEventListener('pointerdown',down);svg.addEventListener('lostpointercapture',function(){if(drag&&(drag.mode==='pen'||drag.mode==='erase'||drag.mode==='move'||drag.mode==='size'||drag.mode==='oh'))up()});svg.addEventListener('pointermove',function(e){if(e.pointerType==='pen'){PALM.in=true;PALM.t=Date.now()}},true);['pointerup','pointercancel','pointerleave'].forEach(function(n){svg.addEventListener(n,function(e){if(e.pointerType==='pen'){PALM.in=false;PALM.t=Date.now()}},true)});svg.addEventListener('pointermove',move);
-    svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);svg.addEventListener('dblclick',function(){if(sel&&sel.tagName==='text')editText()});
+    svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);svg.addEventListener('dblclick',function(e){if(sel&&sel.tagName==='text'&&!TED){editText();/* the double click that opens a box also selects the word under the pointer */if(TED&&TED.clickSel)TED.clickSel(e.clientX,e.clientY,2)}});
   }
   Array.prototype.forEach.call($('thumbs').children,function(b,k){b.classList.toggle('on',k===i)});psMark();var cb=$('thumbs').children[i];if(cb&&curTab==='sorter'&&cb.scrollIntoView)cb.scrollIntoView({block:'nearest'});
   $('prev').disabled=i===0;$('next').disabled=i===pages.length-1;$('fit').disabled=false;
@@ -1749,7 +1750,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.783',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.785',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -1917,7 +1918,19 @@ ui();
 /* ---- Text boxes: formatting toolbar that appears when a text box is selected ---- */
 var TFONTS=['Arial','Verdana','Georgia','Times New Roman','Courier New','Comic Sans MS','Tahoma','Trebuchet MS'],TSIZES=[8,10,12,14,16,18,20,24,28,32,36,40,48,60,72,96];
 function addOpt(sel_,v,t){var o=document.createElement('option');o.value=v;o.textContent=t||v;sel_.appendChild(o);return o}
-TFONTS.forEach(function(f){addOpt($('tfont'),f)});
+/* the font menu: Papaya's own list, every font it has seen in a file you opened (remembered on this computer), and, if you ask, all fonts installed on the computer */
+var FKEY='papaya.fonts';function fKnown(){try{return JSON.parse(localStorage.getItem(FKEY)||'[]')}catch(e){return []}}
+function fHas(f){return Array.prototype.some.call($('tfont').options,function(o){return o.value===f})}
+function fLast(){var ft=$('tfont'),a=ft.querySelector('option[value="__all__"]');if(a)ft.appendChild(a)}
+function tFontKnow(f,save){f=String(f||'').split(',')[0].replace(/['"]/g,'').trim();if(!f||/^\u00b7/.test(f)||f==='__all__')return;if(!fHas(f)){addOpt($('tfont'),f);fLast()}
+  if(save!==false&&TFONTS.indexOf(f)<0){var k=fKnown();if(k.indexOf(f)<0){k.push(f);try{localStorage.setItem(FKEY,JSON.stringify(k))}catch(e){}}}}
+TFONTS.forEach(function(f){addOpt($('tfont'),f)});fKnown().forEach(function(f){tFontKnow(f,false)});addOpt($('tfont'),'__all__','Show all my fonts…');
+async function fLoadAll(){if(!window.queryLocalFonts){say('This browser cannot share its list of fonts. Use Chrome or Edge.');return}
+  try{var L=await window.queryLocalFonts(),seen={},n0=$('tfont').options.length;L.forEach(function(d){if(!seen[d.family]){seen[d.family]=1;tFontKnow(d.family)}});say('Added '+($('tfont').options.length-n0)+' fonts from this computer.')}
+  catch(e){say('Papaya was not allowed to see the fonts on this computer.')}}
+document.addEventListener('change',function(e){var t=e.target;if(!t||t.tagName!=='SELECT'||t.value!=='__all__')return;e.stopImmediatePropagation();
+  var ft=$('tfont'),prev=ft.getAttribute('data-prev')||TDEF.ff;t.value=prev;if(t!==ft)ft.value=prev;fLoadAll()},true);
+document.addEventListener('focusin',function(e){if(e.target&&e.target.tagName==='SELECT'&&e.target.value!=='__all__')e.target.setAttribute('data-prev',e.target.value)},true);
 TSIZES.forEach(function(s){addOpt($('tsize'),String(s))});
 function hasText(){return !!sel&&sel.tagName==='text'}
 function tScale(el){var m=/scale\(\s*([-\d.eE+]+)/.exec(el.getAttribute('transform')||'');return m?(parseFloat(m[1])||1):1}
@@ -2009,7 +2022,7 @@ $('tfont').onchange=tMulti($('tfont').onchange);$('tsize').onchange=tMulti($('ts
   el.addEventListener('change',function(){if(TED){var t=TED.ta;TED.hold=false;setTimeout(function(){try{t.focus()}catch(x){}},0)}});
   el.addEventListener('blur',function(){var d=TED;if(!d||!d.hold)return;setTimeout(function(){if(TED===d&&d.hold){d.hold=false;if(document.activeElement!==d.ta&&typeof ted==='function')ted()}},120)})});
 var TDEF={ff:'Arial',fs:24,b:0,i:0,u:0,al:'left',col:'#000000'};
-function tDefRefresh(){var ft=$('tfont'),st=$('tsize');if(!Array.prototype.some.call(ft.options,function(o){return o.value===TDEF.ff}))addOpt(ft,TDEF.ff);ft.value=TDEF.ff;
+function tDefRefresh(){var ft=$('tfont'),st=$('tsize');tFontKnow(TDEF.ff);ft.value=TDEF.ff;
   if(!Array.prototype.some.call(st.options,function(o){return parseFloat(o.value)===TDEF.fs}))addOpt(st,String(TDEF.fs));st.value=String(TDEF.fs);
   $('tbold').classList.toggle('on',!!TDEF.b);$('titalic').classList.toggle('on',!!TDEF.i);$('tunder').classList.toggle('on',!!TDEF.u);
   $('tal').classList.toggle('on',TDEF.al==='left');$('tac').classList.toggle('on',TDEF.al==='center');$('tar').classList.toggle('on',TDEF.al==='right');$('tcol').value=TDEF.col;$('tcolb').style.setProperty('--tcol',TDEF.col)}
@@ -2026,7 +2039,7 @@ function tblTextRefresh(){var q=tblCells(),m=q.m,L=q.L,x=L[0]||tNewCell(),f=(x.f
 function textRefresh(){var k0=sel;if(!sel&&tMultiList().length){sel=tMultiList()[0];try{textRefresh0()}finally{sel=k0}}else textRefresh0()}
 function textRefresh0(){var tb=!!sel&&isTable(sel),on=hasText();$('txtwrap').hidden=!(on||textOn||tb);Array.prototype.forEach.call(document.querySelectorAll('.tonly'),function(e){e.hidden=!tb});if(tb){tblTextRefresh();return}if(!on){if(textOn)tDefRefresh();return}
   var L=leaves(),f=L.length?(L[0].getAttribute('font-family')||'Arial'):'Arial';f=f.split(',')[0].replace(/['"]/g,'').trim();
-  var ft=$('tfont');if(!Array.prototype.some.call(ft.options,function(o){return o.value===f}))addOpt(ft,f);ft.value=f;
+  var ft=$('tfont');tFontKnow(f);ft.value=f;
   var sz=Math.round(tSize()*10)/10,st=$('tsize');if(!Array.prototype.some.call(st.options,function(o){return parseFloat(o.value)===sz}))addOpt(st,String(sz));st.value=String(sz);
   function act(k){return L.length>0&&L.every(function(l){return TS[k].on(l.getAttribute(TS[k].attr))})}
   $('tbold').classList.toggle('on',act('b'));$('titalic').classList.toggle('on',act('i'));$('tunder').classList.toggle('on',act('u'));
@@ -2295,9 +2308,18 @@ function editText(){if(ted||!hasText())return;var fresh=arguments[0]===true;
     L.forEach(function(l,n){var h=l.s[0].h||m.lh,top=l.y-h*.8,bot=l.y+h*.25,d=q.y<top?top-q.y:q.y>bot?q.y-bot:0;if(d<bd){bd=d;bi=n}});
     var best=null;L[bi].s.forEach(function(r){if(best===null||Math.abs(r.x-q.x)<Math.abs(best.x-q.x))best=r});return best.i}
   var dragA=null;
+  function clickSel(i,n){var v=ta.value;
+    if(n>=4){setSel(0,v.length,false);return}
+    if(n===3){var ps=v.lastIndexOf('\n',i-1)+1,pe=v.indexOf('\n',i);if(pe<0)pe=v.length;var a=i,b=i;
+      while(a>ps&&!(/[.!?]/.test(v[a-1])&&/\s/.test(v[a]||' ')))a--;while(a<pe&&/\s/.test(v[a]))a++;
+      while(b<pe&&!/[.!?]/.test(v[b]))b++;while(b<pe&&/[.!?"'’”)]/.test(v[b]))b++;if(a>=b){a=ps;b=pe}setSel(a,b,false);return}
+    var W=/[\p{L}\p{N}_'’-]/u,c=v[i]&&W.test(v[i])?i:(i>0&&W.test(v[i-1])?i-1:-1),a2=i,b2=i;
+    if(c>=0){a2=c;b2=c;while(a2>0&&W.test(v[a2-1]))a2--;while(b2<v.length&&W.test(v[b2]))b2++}else{var k=v[i]||'';if(k&&k!=='\n'){b2=i+1}}
+    setSel(a2,b2,false)}
+  TED.clickSel=function(x,y,n){try{clickSel(slotAt(x,y),n||2)}catch(e){}};
   ta.addEventListener('mousedown',function(e){if(e.button!==0)return;try{var i=slotAt(e.clientX,e.clientY);e.preventDefault();ta.focus();goalX=null;
-      if(e.detail>=3){var v=ta.value,a=v.lastIndexOf('\n',i-1)+1,b=v.indexOf('\n',i);if(b<0)b=v.length;setSel(a,b,false);dragA=null;return}
-      if(e.detail===2){var v2=ta.value,a2=i,b2=i;while(a2>0&&/\S/.test(v2[a2-1]))a2--;while(b2<v2.length&&/\S/.test(v2[b2]))b2++;setSel(a2,b2,false);dragA=null;return}
+      /* two clicks: a word; three: a sentence; four or more: the whole box */
+      if(e.detail>=2){clickSel(i,e.detail);dragA=null;return}
       if(e.shiftKey){var e1=curEnds();setSel(e1.anchor,i,i<e1.anchor);dragA=e1.anchor}else{setSel(i,i,false);dragA=i}}catch(x){}});
   document.addEventListener('mousemove',function mm(e){if(!TED||TED.ta!==ta){document.removeEventListener('mousemove',mm);return}if(dragA===null||!(e.buttons&1))return;try{var i=slotAt(e.clientX,e.clientY);setSel(dragA,i,i<dragA)}catch(x){}});
   document.addEventListener('mouseup',function(){dragA=null});
