@@ -792,7 +792,7 @@ function snap(){if(typeof tBatch!=='undefined'&&tBatch)return;dirty=true;var p=p
 var UNDO_MAX=100,UNDO_CHARS=24000000;
 function undoTrim(p){var u=p.undo,t=0,i;while(u.length>UNDO_MAX)u.shift();for(i=0;i<u.length;i++)t+=u[i].length;while(u.length>1&&t>UNDO_CHARS){t-=u.shift().length}}
 function pt(e){var q=svg.createSVGPoint();q.x=e.clientX;q.y=e.clientY;return q.matrixTransform(svg.getScreenCTM().inverse())}
-function resizable(el){if(el.getAttribute('locked'))return false;if(el.tagName==='polyline'||el.tagName==='line')return true;return el.tagName==='image'||(el.tagName==='path'&&/^[MLCQZ\d\s.,eE+\-]+$/.test(el.getAttribute('d')||'x!'))}
+function resizable(el){if(el.getAttribute('locked'))return false;if(el.tagName==='polyline'||el.tagName==='line')return true;return el.tagName==='image'||(el.tagName==='path'&&/^[MLCQZz\d\s.,eE+\-]+$/.test(el.getAttribute('d')||'x!'))}
 var SNDEL=null,SNDURL={};
 function sndPath(tok){var pg=pages[cur];if(!pg||!zip)return null;var base=pg.path||'';var r=zip._lower&&zip._lower[resolve(base,tok).toLowerCase()];return r||(zip._lower&&zip._lower[tok.toLowerCase()])||null}
 async function sndPlay(tok){
@@ -1750,7 +1750,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.785',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.786',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
