@@ -1750,7 +1750,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.786',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.787',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -4968,9 +4968,10 @@ function tblToSmart(frag){
     o.push('<g class="table" RotationPoint="(320.000000,240.000000)" transform="rotate(0.00,'+f2(X0+tw/2)+','+f2(Y0+th/2)+')" xml:id="'+id+'" visible="1">');
     o.push('<st_tableset IsWholeTableTextureFill="0" stroke="'+m.bs+'" stroke-width="'+m.bw+'" stroke-linecap="butt" st_cellfill="none" st_id="'+sid()+'"'+base+' font-size="'+f2(m.fs)+'" fill="#000000" alignment="left"/>');
     for(r=0;r<m.R;r++)for(c=0;c<m.C;c++){var x=m.cells[r][c];if(x.cov)continue;
-      var X=X0+G.xs[c],Y=Y0+G.ys[r],W=G.xs[c+x.cs]-G.xs[c],H=G.ys[r+x.rs]-G.ys[r],fs=x.fs||m.fs,al=x.al==='r'?'right':x.al==='c'?'center':'left',fill=/^#[0-9a-f]{6}$/i.test(x.fill)&&x.fill.toLowerCase()!=='#ffffff'?x.fill:'none';
+      /* this cell's own font (it was read before being set, so the first cell got 'undefined' and later cells the font of the cell before) */
+      var FC=x.ff||FF,X=X0+G.xs[c],Y=Y0+G.ys[r],W=G.xs[c+x.cs]-G.xs[c],H=G.ys[r+x.rs]-G.ys[r],fs=x.fs||m.fs,al=x.al==='r'?'right':x.al==='c'?'center':'left',fill=/^#[0-9a-f]{6}$/i.test(x.fill)&&x.fill.toLowerCase()!=='#ffffff'?x.fill:'none';
       o.push('<svg class="cell" st_cellshow="'+(x.sh==='c'?'0':x.sh==='r'?'2':'1')+'" x="'+f2(X)+'" y="'+f2(Y)+'" width="'+f2(W)+'" height="'+f2(H)+'"><st_cellset st_cellfill="'+fill+'" st_id="'+sid()+'"'+base.replace(FF,FC)+' font-size="'+f2(fs)+'" fill="'+x.col+'" alignment="'+al+'"/>');
-      if(x.t){var FC=x.ff||FF,VA=x.va||m.va,lines=tblWrap(x.t,fs,x.b,W-PAD*2,FC,x.i),ew=Math.max(1,W-5),step=fs*LH,y0=fs*1.1,tx=X+3,eh=Math.max(fs*1.2,(lines.length-1)*step+fs*1.2),ty=VA==='b'?Math.max(Y+3,Y+H-eh-3):VA==='t'?Y+3:Math.max(Y+3,Y+(H-eh)/2);
+      if(x.t){var VA=x.va||m.va,lines=tblWrap(x.t,fs,x.b,W-PAD*2,FC,x.i),ew=Math.max(1,W-5),step=fs*LH,y0=fs*1.1,tx=X+3,eh=Math.max(fs*1.2,(lines.length-1)*step+fs*1.2),ty=VA==='b'?Math.max(Y+3,Y+H-eh-3):VA==='t'?Y+3:Math.max(Y+3,Y+(H-eh)/2);
         o.push('<text transform="translate('+f2(tx)+','+f2(ty)+') rotate(0.000,'+f2(ew/2)+','+f2(eh/2)+') scale(1.000,1.000)" smart-txt-ver="2.10" editwidth="'+f2(ew)+'" editheight="'+f2(eh)+'" forcewidth="1" forceheight="0" language_direction="1" textdirection="0" theme_anno_style="0" RotationPoint="('+f2(tx+ew/2)+','+f2(ty+eh/2)+')" xml:id="annotation.'+newId()+'" visible="1"><tspan justification="'+al+'" bullet="0">');
         lines.forEach(function(l,k){TWC.font=(x.i?'italic ':'')+(x.b?'bold ':'')+fs+'px "'+FC+'", Arial';var lw=TWC.measureText(l).width,lx=al==='right'?Math.max(0,ew-lw):al==='center'?Math.max(0,(ew-lw)/2):0;
           o.push('<tspan><tspan fill="'+x.col+'" font-size="'+f2(fs)+'" font-family="'+FC+'"'+(x.b?' font-weight="bold"':'')+(x.i?' font-style="italic"':'')+(x.u?' text-decoration="underline"':'')+' char-transform="0.00 1.00 0.00 0.00 0.00 1.00" textLength="'+f2(lw)+'" y="'+f2(y0+k*step)+'" x="'+f2(lx)+'">'+(l+(lines.soft&&lines.soft[k]?' ':'')).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</tspan></tspan>')});
