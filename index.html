@@ -1751,7 +1751,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.789',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.790',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -3696,7 +3696,9 @@ function ptSave(){return gfDb('readwrite',function(st){return st.put(PTPL,'paget
 function ptThumb(t,im){if(!im)return;if(PTURL[t.id]){im.src=PTURL[t.id];return}thumbRaster({str:t.str,w:t.w,h:t.h}).then(function(u){PTURL[t.id]=u;im.src=u}).catch(function(){})}
 function pgToTpl(i){var p=pages[i];if(!p||!p.str){return}if(svg)commit();p=pages[i];var nm=(window.prompt&&window.prompt('Name for this page template:','Page template '+(PTPL.length+1)));if(nm===null)return;nm=(nm||'').trim()||'Page template '+(PTPL.length+1);
   PTPL.push({id:Date.now()+'-'+Math.random().toString(36).slice(2,6),name:nm,str:p.str,w:p.w,h:p.h,map:Object.assign({},p.map||{})});ptSave();renderGallery();say('Page saved to My items → Page templates.')}
-function adoptPage(c,rename){var p=Object.assign({},c);p.map=Object.assign({},c.map||{});p.undo=[];p.redo=[];p.path=nextPath();
+/* a cloned or pasted page gets new object and page ids, as SMART's own Clone Page does, so no two pages share an id */
+function pgFresh(s){if(typeof s!=='string')return s;var m=/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>)/.exec(s),h=m?m[1]:'',r=s.slice(h.length);h=h.replace(/(\sxml:id=")page\.[^"]+"/,function(a,q){return q+'page.'+newId()+'"'});return h+r.replace(/(\sxml:id=")annotation\.[^"]+"/g,function(a,q){return q+'annotation.'+newId()+'"'})}
+function adoptPage(c,rename){var p=Object.assign({},c);p.str=pgFresh(p.str);p.map=Object.assign({},c.map||{});p.undo=[];p.redo=[];p.path=nextPath();
   if(rename){var n=0,m2={};Object.keys(p.map).forEach(function(u){var old=p.map[u];if(u.indexOf('data:')===0){var ex=(old.match(/\.(\w+)$/)||[0,'png'])[1];m2[u]='images/pasted-'+Date.now()+'-'+(n++)+'.'+ex}else m2[u]=old});p.map=m2}
   Object.keys(p.map).forEach(function(u){var path=p.map[u];if(zip&&!zip.file(path)&&!newImgs.some(function(n){return n.path===path})&&u.indexOf('data:')===0)newImgs.push({path:path,b64:u.split(',')[1]})});return p}
 function insertTpl(t){if(!pages.length)return;pageSnap();var p=adoptPage({str:t.str,w:t.w,h:t.h,map:t.map},true);insertPageAt(cur+1,p);say('Template page added after the current page.')}
@@ -4712,9 +4714,13 @@ function pgDelMany(){var idx=psIdx();if(idx.length>=pages.length){say('A noteboo
 function pgCopy(p){var q=Object.assign({},p);q.map=Object.assign({},p.map||{});q.undo=[];q.redo=[];return q}
 /* page-level undo keeps each page's own Ctrl+Z history (as packed copies, so it costs little) */
 function pgState(){return {pages:pages.map(function(p){var q=pgCopy(p);q.undo=(p.undo||[]).slice();q.redo=(p.redo||[]).slice();return q}),cur:cur,gone:gone.slice()}}
-function pageSnap(){if(svg)commit();PH.push(pgState());if(PH.length>25)PH.shift();PHR=[];ui()}
-function pageUndo(){if(!PH.length)return;if(svg)commit();PHR.push(pgState());var s=PH.pop();pages=s.pages;gone=s.gone;PSEL=[];cur=Math.min(s.cur,pages.length-1);setPages();say('Page change undone.')}
-function pageRedo(){if(!PHR.length)return;if(svg)commit();PH.push(pgState());var s=PHR.pop();pages=s.pages;gone=s.gone;PSEL=[];cur=Math.min(s.cur,pages.length-1);setPages();say('Page change redone.')}
+/* t lists the pages whose content the change itself altered (Clear page, Rename); other pages are only added, removed or reordered */
+function pageSnap(t){if(svg)commit();var s=pgState();s.t=t||[];PH.push(s);if(PH.length>25)PH.shift();PHR=[];ui()}
+/* Undoing a page change puts the page list back as it was, but every page that still exists keeps its current content,
+   so work done since (on any page) is not thrown away; only pages the change itself altered go back to their saved copy */
+function pgMerge(s){var now={};pages.forEach(function(p){now[p.path]=p});return s.pages.map(function(p){return now[p.path]&&s.t.indexOf(p.path)<0?now[p.path]:p})}
+function pageUndo(){if(!PH.length)return;if(svg)commit();var s=PH.pop(),r=pgState();r.t=s.t;PHR.push(r);pages=pgMerge(s);gone=s.gone;PSEL=[];cur=Math.min(s.cur,pages.length-1);setPages();say('Page change undone.')}
+function pageRedo(){if(!PHR.length)return;if(svg)commit();var s=PHR.pop(),r=pgState();r.t=s.t;PH.push(r);pages=pgMerge(s);gone=s.gone;PSEL=[];cur=Math.min(s.cur,pages.length-1);setPages();say('Page change redone.')}
 function nextPath(){var n=0;pages.concat(gone.map(function(g){return {path:g}})).forEach(function(p){var m=/page(\d+)\.svg$/i.exec(p.path);if(m)n=Math.max(n,+m[1])});return 'page'+(n+1)+'.svg'}
 function blankPageObj(){var vb=svg?svg.viewBox.baseVal:{width:800,height:600},W=vb.width,H=vb.height;
   return {path:nextPath(),map:{},undo:[],w:W,h:H,str:'<svg xmlns="'+NS+'" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" canvas_bounds="0,0,'+W+','+H+'" shadetype="0"><g class="foreground"/></svg>'}}
@@ -4722,7 +4728,7 @@ function insertPageAt(i,p){pages.splice(i,0,p);cur=i;setPages()}
 function pgBlank(i,after){if(!pages.length)return;pageSnap();insertPageAt(after?i+1:i,blankPageObj())}
 /* SMART's automatic page names are timestamps like "Sep 7-16:04"; only names someone typed are shown */
 function pgName(p){var m=p&&p.str?/^\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>\s*<title\b[^>]*>([^<]*)<\/title>/.exec(p.str):null;var n=m?m[1].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&').trim():'';return /^[A-Z][a-z]{2} \d{1,2}-\d{1,2}:\d{2}$/.test(n)&&!/^\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*\spapaya_named="1"/.test(p.str)?'':n}
-function pgSetName(i,name){var p=pages[i];if(!p)return;if(svg)commit();name=String(name||'').trim();if(name===pgName(p))return;pageSnap();var esc=name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),str=p.str,re=/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>\s*)<title\b[^>]*>[^<]*<\/title>/;
+function pgSetName(i,name){var p=pages[i];if(!p)return;if(svg)commit();name=String(name||'').trim();if(name===pgName(p))return;pageSnap([p.path]);var esc=name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'),str=p.str,re=/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>\s*)<title\b[^>]*>[^<]*<\/title>/;
   if(re.test(str))str=name?str.replace(re,function(a,h){return h+'<title>'+esc+'</title>'}):str.replace(re,function(a,h){return h});
   else if(name)str=str.replace(/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*>)/,function(a){return a+'<title>'+esc+'</title>'});
   str=str.replace(/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b[^>]*?)\s+papaya_named="1"/,'$1');if(/^[A-Z][a-z]{2} \d{1,2}-\d{1,2}:\d{2}$/.test(name))str=str.replace(/^(\s*(?:<\?xml[^>]*>\s*)?<svg\b)/,'$1 papaya_named="1"');
@@ -4746,18 +4752,18 @@ function pgSize(i,kind){var idx=psMulti(i)?psIdx():[i],back=cur,n=0;if(svg)commi
   idx.forEach(function(k){if(pgSizeOf(pages[k])===kind)return;show(k);snap();if(pgSizeNow(kind)){commit();thumb(k);n++}});
   if(idx.length>1)show(back);else{layout();drawSel();ui()}var z=PSIZES.filter(function(q){return q[0]===kind})[0];say(n?(n>1?n+' pages':'Page')+' changed to '+z[1]+'.':'Already '+z[1]+'.')}
 function pgDimsFix(p){var m=p&&p.str?/viewBox="\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(p.str.slice(0,3000)):null;if(m&&(Math.abs(+m[3]-(p.w||0))>0.5||Math.abs(+m[4]-(p.h||0))>0.5)){p.w=+m[3];p.h=+m[4];var tb=$('thumbs').children[pages.indexOf(p)];if(tb&&tb.querySelector('img'))tb.querySelector('img').style.aspectRatio=p.w+'/'+p.h}}
-function pgDup(i){if(psMulti(i)){var idx=psIdx();pageSnap();var at=idx[idx.length-1]+1,made=[];idx.forEach(function(k){var q=pgCopy(pages[k]);q.path=nextPath();pages.splice(at,0,q);at++;made.push(q)});PSEL=made;cur=at-1;setPages();say(idx.length+' pages duplicated.');return}pageSnap();var p=pgCopy(pages[i]);p.path=nextPath();insertPageAt(i+1,p);say('Page duplicated.')}
+function pgDup(i){if(psMulti(i)){var idx=psIdx();pageSnap();var at=idx[idx.length-1]+1,made=[];idx.forEach(function(k){var q=pgCopy(pages[k]);q.path=nextPath();q.str=pgFresh(q.str);pages.splice(at,0,q);at++;made.push(q)});PSEL=made;cur=at-1;setPages();say(idx.length+' pages duplicated.');return}pageSnap();var p=pgCopy(pages[i]);p.path=nextPath();p.str=pgFresh(p.str);insertPageAt(i+1,p);say('Page duplicated.')}
 function pgShare(){var t=Date.now();pageClipT=t;try{localStorage.setItem('papaya.pageclip',String(t))}catch(e){}gfDb('readwrite',function(st){return st.put({t:t,win:WINID,pages:pageClip},'pageclip')}).catch(function(){})}
 function pgHasClip(){if(pageClip&&pageClip.length)return true;try{return !!localStorage.getItem('papaya.pageclip')}catch(e){return false}}
 function pgCopyClip(i){if(svg)commit();if(psMulti(i)){pageClip=psIdx().map(function(k){return pgCopy(pages[k])});pgShare();say(pageClip.length+' pages copied.');return}pageClip=[pgCopy(pages[i])];pgShare();say('Page '+(i+1)+' copied.')}
 function pgPaste(i){gfDb('readonly',function(st){return st.get('pageclip')}).then(function(v){return v},function(){return null}).then(function(v){
   var c=pageClip,fr=false;if(v&&v.pages&&v.pages.length&&v.t>=pageClipT&&v.win!==WINID){c=v.pages;fr=true}
   if(!c||!c.length){say('Copy a page first.');return}
-  pageSnap();var at=i+1,made=[];c.forEach(function(x){var p=adoptPage(x,fr);if(!fr)p=Object.assign(pgCopy(x),{path:p.path,map:p.map});pages.splice(at,0,p);at++;made.push(p)});PSEL=made.length>1?made:[];cur=at-1;setPages();say(made.length>1?made.length+' pages pasted.':'Page pasted.')})}
+  pageSnap();var at=i+1,made=[];c.forEach(function(x){var p=adoptPage(x,fr);if(!fr)p=Object.assign(pgCopy(x),{path:p.path,map:p.map,str:p.str});pages.splice(at,0,p);at++;made.push(p)});PSEL=made.length>1?made:[];cur=at-1;setPages();say(made.length>1?made.length+' pages pasted.':'Page pasted.')})}
 function pgDel(i){if(psMulti(i)){pgDelMany();return}if(pages.length<2){say('A notebook needs at least one page.');return}pageSnap();gone.push(pages[i].path);pages.splice(i,1);cur=Math.min(i,pages.length-1);setPages();say('Page deleted. Edit → Undo page change brings it back.')}
 function pgCut(i){if(psMulti(i)){if(psIdx().length>=pages.length){say('A notebook needs at least one page.');return}pgCopyClip(i);pgDelMany();return}if(pages.length<2){say('A notebook needs at least one page.');return}pgCopyClip(i);pgDel(i)}
 function pgMove(i,to){if(to<0||to>=pages.length||to===i)return;pageSnap();var cp=pages[cur],p=pages.splice(i,1)[0];pages.splice(to,0,p);cur=pages.indexOf(cp);setPages()}
-function pgClear(i){if(i!==cur)show(i);if(!svg)return;var fg=svg.querySelector('g.foreground');if(!fg||!fg.children.length){say('This page is already empty.');return}pageSnap();while(fg.firstChild)fg.removeChild(fg.firstChild);sel=null;commit();thumb(cur);drawSel();renderTools&&renderTools();ui();say('Page cleared.')}
+function pgClear(i){if(i!==cur)show(i);if(!svg)return;var fg=svg.querySelector('g.foreground');if(!fg||!fg.children.length){say('This page is already empty.');return}pageSnap([pages[cur].path]);while(fg.firstChild)fg.removeChild(fg.firstChild);sel=null;commit();thumb(cur);drawSel();renderTools&&renderTools();ui();say('Page cleared.')}
 function reorder(f,t){if(f===t)return;pgMove(f,t)}
 $('pdel').onclick=function(){pgDel(cur)};
 $('padd').onclick=function(){if(!svg||!pages.length){newNotebook();return}pgBlank(cur,true)};
