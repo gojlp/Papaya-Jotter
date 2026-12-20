@@ -719,7 +719,7 @@ function ulInstall(sv){
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){ulRender(sv)});setTimeout(function(){ulRender(sv)},600)})}
 function pfixDom(sv){
   ulInstall(sv);
-  Array.prototype.forEach.call(sv.querySelectorAll('text[editwidth]'),function(t){if(/scale\(/.test(t.getAttribute('transform')||'')){try{tBake(t,1)}catch(e){}}});
+  Array.prototype.forEach.call(sv.querySelectorAll('text[editwidth]'),function(t){var tf=t.getAttribute('transform')||'';if(/scale\(/.test(tf)&&!/scale\(\s*-|scale\([^)]*[\s,]-/.test(tf)){try{tBake(t,1)}catch(e){}}});
   Array.prototype.forEach.call(sv.querySelectorAll('text'),function(t){if(t.hasAttributeNS(XM,'space'))return;var ok=true,need=false;(function w(n){for(var c=n.firstChild;c;c=c.nextSibling){if(c.nodeType===3){if(n.children.length&&!c.nodeValue.trim())ok=false;else if(/\s\s|^\s|\s$/.test(c.nodeValue))need=true}else if(c.nodeType===1)w(c)}})(t);if(ok&&need){t.setAttributeNS(XM,'xml:space','preserve');t.setAttribute('data-xs','1')}});
   Array.prototype.forEach.call(sv.querySelectorAll('tspan[textLength]:not([lengthAdjust])'),function(t){t.setAttribute('lengthAdjust','spacingAndGlyphs');t.setAttribute('data-la','1')});
   try{var fs0={};Array.prototype.forEach.call(sv.querySelectorAll('text [font-family]'),function(t){fs0[t.getAttribute('font-family')]=1});Object.keys(fs0).forEach(function(f){tFontKnow(f)})}catch(e){}
@@ -1667,7 +1667,8 @@ $('del').onclick=del;$('undo').onclick=undo;$('txt').onclick=editText;$('save').
 document.addEventListener('keydown',function(e){
   if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT')return;
   if(e.key==='Delete'||e.key==='Backspace'){if(WID.sel&&!sel&&!present){e.preventDefault();wDelete(WID.sel);return}del()}
-  if(present&&ppDeck&&!sel&&!(e.ctrlKey||e.metaKey)){ppKey(e)}else if(!sel){if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)}else if((!sel.getAttribute('locked')||lockMode(sel)==='mr')&&/^Arrow/.test(e.key)){e.preventDefault();var st=e.shiftKey?20:4;snap();sel.setAttribute('transform',shift(sel.getAttribute('transform'),e.key==='ArrowLeft'?-st:e.key==='ArrowRight'?st:0,e.key==='ArrowUp'?-st:e.key==='ArrowDown'?st:0));commit();thumb(cur);drawSel()}
+  if(present&&ppDeck&&!sel&&!(e.ctrlKey||e.metaKey)){ppKey(e)}else if(!sel){if(e.key==='ArrowRight')show(cur+1);if(e.key==='ArrowLeft')show(cur-1)}else if(/^Arrow/.test(e.key)&&(function(){var lm=lockMode(sel),vk=e.key==='ArrowUp'||e.key==='ArrowDown';/* arrow keys move an object the ways its lock allows */return !sel.getAttribute('locked')||lm==='mr'||lm==='move'||(lm==='v'&&vk)||(lm==='h'&&!vk)})()){e.preventDefault();var st=e.shiftKey?20:4;snap();sel.setAttribute('transform',shift(sel.getAttribute('transform'),e.key==='ArrowLeft'?-st:e.key==='ArrowRight'?st:0,e.key==='ArrowUp'?-st:e.key==='ArrowDown'?st:0));commit();thumb(cur);drawSel()}
+  else if(sel&&/^Arrow/.test(e.key))e.preventDefault()
   var cm=e.ctrlKey||e.metaKey,kk=e.key.toLowerCase();if(cm&&kk==='z'){e.preventDefault();if(e.shiftKey)redo();else undo()}if(cm&&kk==='y'){e.preventDefault();redo()}if(cm&&kk==='c'&&!e.defaultPrevented&&(sel||(msel&&msel.length))&&!(window.getSelection&&String(window.getSelection())))copy();if(cm&&kk==='x'&&!e.defaultPrevented&&!present&&(sel||(msel&&msel.length))){e.preventDefault();cutSel()}
 });
 document.addEventListener('dragover',function(e){e.preventDefault()});
@@ -1750,7 +1751,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.787',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.788',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -1936,8 +1937,10 @@ function hasText(){return !!sel&&sel.tagName==='text'}
 function tScale(el){var m=/scale\(\s*([-\d.eE+]+)/.exec(el.getAttribute('transform')||'');return m?(parseFloat(m[1])||1):1}
 function tSize(){var L=leaves();return L.length?(parseFloat(L[0].getAttribute('font-size'))||16)*tScale(sel):16}
 /* resizing text scales the whole box, so line spacing and wrapping stay as they were */
-function tBake(el,f){var tr=el.getAttribute('transform')||'',m0=/scale\(\s*([-\d.eE+]+)/.exec(tr),k=(f||1)*(m0?(parseFloat(m0[1])||1):1),nm=function(v){return String(Math.round(v*1000)/1000)};
-  tr=tr.replace(/\s*scale\([^)]*\)/g,'');
+function tBake(el,f){var tr=el.getAttribute('transform')||'',m0=/scale\(\s*([-\d.eE+]+)(?:[\s,]+([-\d.eE+]+))?/.exec(tr),nm=function(v){return String(Math.round(v*1000)/1000)};
+  /* a flipped (mirrored) text box keeps its mirror in the transform: only a size change is baked in (baking the mirror made its width negative) */
+  var mir=m0&&(parseFloat(m0[1])<0||(m0[2]!==undefined&&parseFloat(m0[2])<0)),k=mir?(f||1):(f||1)*(m0?(parseFloat(m0[1])||1):1);
+  if(!mir)tr=tr.replace(/\s*scale\([^)]*\)/g,'');
   var ew0=parseFloat(el.getAttribute('editwidth'))||0,eh0=parseFloat(el.getAttribute('editheight'))||0;
   if(Math.abs(k-1)>1e-6){
     var mu=function(e,a){var v=parseFloat(e.getAttribute(a));if(isFinite(v))e.setAttribute(a,nm(v*k))};
@@ -1946,7 +1949,7 @@ function tBake(el,f){var tr=el.getAttribute('transform')||'',m0=/scale\(\s*([-\d
   /* the original app does not understand scale() on text: the size lives in the font size, the box size and the line positions, and the rotation centre stays in the middle of the box */
   var ew=parseFloat(el.getAttribute('editwidth'))||0,eh=parseFloat(el.getAttribute('editheight'))||0,re=/rotate\(\s*([-\d.eE+]+)\s*,\s*([-\d.eE+]+)\s*,\s*([-\d.eE+]+)\s*\)/g,last=null,mm;
   while((mm=re.exec(tr)))last=mm;
-  if(last&&ew>0){var a=parseFloat(last[1])||0,cx0=parseFloat(last[2]),cy0=parseFloat(last[3]),cx=ew/2,cy=eh/2;
+  if(last&&ew>0&&!mir){var a=parseFloat(last[1])||0,cx0=parseFloat(last[2]),cy0=parseFloat(last[3]),cx=ew/2,cy=eh/2;
     var before=tr.slice(0,last.index),after=tr.slice(last.index+last[0].length);
     if(Math.abs(a)>1e-6){var t=/translate\(\s*([-\d.eE+]+)[\s,]+([-\d.eE+]+)\s*\)\s*$/.exec(before);
       if(t){var r=a*Math.PI/180,c=Math.cos(r),s=Math.sin(r),dx=cx0-cx,dy=cy0-cy,tx=parseFloat(t[1])+(dx-(c*dx-s*dy)),ty=parseFloat(t[2])+(dy-(s*dx+c*dy));before=before.slice(0,t.index)+'translate('+nm(tx)+','+nm(ty)+')'}}
@@ -3506,7 +3509,9 @@ function OMENU(){return [['Cut',function(){$('copy').click();$('del').click()}],
 document.addEventListener('keydown',function(e){if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key||'').toLowerCase()!=='a'||e.defaultPrevented)return;
   var t=e.target,tn=t&&t.tagName;if(tn==='INPUT'||tn==='TEXTAREA'||tn==='SELECT'||(t&&t.isContentEditable)||ted)return;
   e.preventDefault();if($('dlg').classList.contains('open')||present)return;if(svg)selAll()});
-function selAll(){if(!svg)return;var fg=svg.querySelector('g.foreground');if(!fg)return;msel=Array.prototype.filter.call(fg.children,function(n){return !n.getAttribute('locked')&&n.id!=='__tov'});sel=null;if(msel.length===1){sel=msel[0];msel=[]}drawSel();mDraw();ui()}
+function selAll(){if(!svg)return;var fg=svg.querySelector('g.foreground');if(!fg)return;/* objects parked far outside the page (some SMART files hide things there) are left out, so aligning everything cannot fling the page's objects away */
+  var vb=svg.viewBox.baseVal,M=svg.getScreenCTM().inverse(),onPage=function(n){try{var r=n.getBoundingClientRect(),p=svg.createSVGPoint();p.x=r.left;p.y=r.top;var a=p.matrixTransform(M);p.x=r.right;p.y=r.bottom;var b=p.matrixTransform(M);return b.x>vb.x-vb.width&&a.x<vb.x+vb.width*2&&b.y>vb.y-vb.height&&a.y<vb.y+vb.height*2}catch(e){return true}};
+  msel=Array.prototype.filter.call(fg.children,function(n){return !n.getAttribute('locked')&&n.id!=='__tov'&&!(n.id||'').startsWith('__')&&onPage(n)});sel=null;if(msel.length===1){sel=msel[0];msel=[]}drawSel();mDraw();ui()}
 function inkEls(){return svg?Array.prototype.filter.call(svg.querySelectorAll('g.foreground > polyline'),function(n){return n.getAttribute('stroke-linecap')==='round'&&n.hasAttribute('OrigWidth')&&!n.getAttribute('locked')&&n.hasAttribute('data-pupil')}):[]}
 function clearInk(){var L=inkEls();if(!L.length)return;snap();L.forEach(function(n){n.remove()});sel=null;commit();thumb(cur);drawSel();ui();say('Ink cleared from the page.')}
 function teMenu(ta){var has=ta.selectionStart!==ta.selectionEnd,H=function(){return has},no=function(){return false},inp=function(){ta.dispatchEvent(new Event('input',{bubbles:true}))};
@@ -7007,7 +7012,8 @@ var _om9=OMENU;OMENU=function(){var a=_om9();if(a.some(function(x){return x&&x[0
 function flipSel(h){if(!sel||sel.getAttribute('locked')){say('Unlock it first to change it.');return}var r=sel.getBoundingClientRect(),c=pt({clientX:(r.left+r.right)/2,clientY:(r.top+r.bottom)/2}),tr=sel.getAttribute('transform')||'';snap();
   var N='([-\\d.eE+]+)',S='[\\s,]+',m=new RegExp('^\\s*(?:translate\\(\\s*'+N+'(?:'+S+N+')?\\s*\\))?\\s*(?:rotate\\(\\s*'+N+S+N+S+N+'\\s*\\))?\\s*(?:translate\\(\\s*'+N+S+N+'\\s*\\)\\s*scale\\(\\s*'+N+S+N+'\\s*\\)\\s*translate\\([^)]*\\))?\\s*$').exec(tr);
   if(m&&(m[6]===undefined||m[3]!==undefined)){var dx=+(m[1]||0),dy=+(m[2]||0),ang=m[3]!==undefined?m[3]:'0',rx=m[3]!==undefined?+m[4]:c.x-dx,ry=m[3]!==undefined?+m[5]:c.y-dy,sx=m[8]!==undefined?+m[8]:1,sy=m[9]!==undefined?+m[9]:1;if(h)sx=-sx;else sy=-sy;
-    sel.setAttribute('transform',(dx||dy?'translate('+dx+','+dy+')':'')+'rotate('+ang+','+rx+','+ry+')translate('+rx+','+ry+')scale('+sx+','+sy+')translate('+(-rx)+','+(-ry)+')')}
+    /* flipping back to normal leaves no mirror behind */
+    sel.setAttribute('transform',(dx||dy?'translate('+dx+','+dy+')':'')+'rotate('+ang+','+rx+','+ry+')'+(sx===1&&sy===1?'':'translate('+rx+','+ry+')scale('+sx+','+sy+')translate('+(-rx)+','+(-ry)+')'))}
   else sel.setAttribute('transform',(h?'translate('+c.x+',0) scale(-1,1) translate('+(-c.x)+',0) ':'translate(0,'+c.y+') scale(1,-1) translate(0,'+(-c.y)+') ')+tr);
   commit();thumb(cur);drawSel();ui()}
 function smartObjMenu(){var no=function(){return false},tx=hasText(),shp=!!sel&&/^(rect|polygon|ellipse|circle|path)$/.test(sel.tagName),it=[['Clone',K('dup'),null,'Ctrl+D'],['Cut',function(){$('copy').click();$('del').click()},null,'Ctrl+X'],['Copy',K('copy'),null,'Ctrl+C'],['Paste',K('paste'),E('paste'),'Ctrl+V'],['Delete',K('del'),null,'Del'],null,
