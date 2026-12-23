@@ -981,7 +981,10 @@ async function saveSmartCopy(){if(!pages.length)return;var blob=await packNb(tru
   catch(e){say(e&&e.code==='declined'?'Copy cancelled.':'Could not save the copy: '+(e&&e.message||'unknown error'))}
   finally{saveHandle=sh;fname=fn;dirty=was;setTitle()}}
 function actPrefToggle(){actPrefSet(actPref()==='flat'?'live':'flat');say(actPref()==='flat'?'Papaya-only activities will be saved as plain pictures.':'Papaya-only activities will be saved live (other .notebook readers show a picture).')}
-async function packNb(quiet,forceFlat){
+/* one pack at a time: an autosave and a save running together would both be changing the same notebook */
+var packQ=Promise.resolve();
+function packNb(quiet,forceFlat){var r=packQ.then(function(){return packNb0(quiet,forceFlat)});packQ=r.catch(function(){});return r}
+async function packNb0(quiet,forceFlat){
   commit();if(!quiet)say('Packing the notebook…');var flat=!!forceFlat,actSaved=hasActs()?await actPrep(flat):[];
   pages.forEach(function(p){
     if(p.error||!p.str)return;var s=p.str;
@@ -1142,10 +1145,13 @@ async function smartFullManifest(){
   zip.file('imsmanifest.xml',m);
   if(!zip._lower['metadata.xml'])zip.file('metadata.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><lom:lom xmlns:lom="http://ltsc.ieee.org/xsd/LOM" xmlns:smartgallery="http://www.smarttech.com/2006-01/gallery"><lom:metaMetadata><lom:identifier><lom:catalog>URI</lom:catalog><lom:entry>http://www.adlnet.org/metadata/MDO_01</lom:entry></lom:identifier><lom:metadataSchema>LOMv1.0</lom:metadataSchema><lom:metadataSchema>SCORM_CAM_v1.3</lom:metadataSchema></lom:metaMetadata><lom:general><lom:identifier><lom:category>URI</lom:category><lom:entry>http://tempuri.org/randomid?id='+newId()+'</lom:entry></lom:identifier></lom:general><lom:technical><lom:format>application/x-smarttech-notebook</lom:format></lom:technical><lom:lifeCycle><lom:version><lom:string language="en">1.0</lom:string></lom:version><lom:status><lom:source>LOMv1.0</lom:source><lom:value>final</lom:value></lom:status></lom:lifeCycle></lom:lom>');
   if(!zip._lower['settings.xml'])zip.file('settings.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><AutoExport time="Off" type="None"/>')}
+var saving=0;
 async function save(asNew){
-  var blob=await packNb(false);
-  try{await saveFile({filename:fname+'.notebook',data:blob},asNew);dirty=false;setTitle();recClear();say(dl?(window.__zs?'Saved as '+fname+'.notebook.zip. Delete the ".zip" from the end of the name to get a normal .notebook file.':'Saved '+fname+'.notebook.'):'Saved '+fname+'.notebook (check your downloads if your browser did not ask where).')}
-  catch(e){say(e&&e.code==='declined'?'Save cancelled.':'Could not save: '+(e&&e.message||'unknown error'))}
+  /* cleared before packing, not after: anything changed while the save is running sets it again, so that change still counts as unsaved */
+  var was=dirty;saving++;
+  try{await packQ;if(svg)commit();was=was||dirty;dirty=false;var blob=await packNb(false);await saveFile({filename:fname+'.notebook',data:blob},asNew);setTitle();if(!dirty)recClear();say(dl?(window.__zs?'Saved as '+fname+'.notebook.zip. Delete the ".zip" from the end of the name to get a normal .notebook file.':'Saved '+fname+'.notebook.'):'Saved '+fname+'.notebook (check your downloads if your browser did not ask where).')}
+  catch(e){dirty=dirty||was;setTitle();say(e&&e.code==='declined'?'Save cancelled.':'Could not save: '+(e&&e.message||'unknown error'))}
+  finally{saving--}
 }
 var XM='http://www.w3.org/XML/1998/namespace',XL='http://www.w3.org/1999/xlink';
 function newId(){var c='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',s='';for(var i=0;i<25;i++)s+=c[Math.floor(Math.random()*36)];return s}
@@ -1760,7 +1766,7 @@ ICON.table='<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9.5h1
 function icon(n){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[n]||SHI[n]||'')+'</svg>'}
 Array.prototype.forEach.call(document.querySelectorAll('[data-i]'),function(e){e.insertAdjacentHTML('afterbegin',icon(e.dataset.i));if(e.title&&!e.getAttribute('aria-label'))e.setAttribute('aria-label',e.title)});
 
-var PAPAYA_VERSION='0.795',PAPAYA_LABEL='0.7 (beta)';
+var PAPAYA_VERSION='0.797',PAPAYA_LABEL='0.7 (beta)';
 function setTitle(){var n=pages.length;$('title').textContent=n?fname+' - Papaya'+(dirty?' *':''):'Papaya'}
 function sync(){setTitle();
   Array.prototype.forEach.call(document.querySelectorAll('[data-click]'),function(e){var t=$(e.dataset.click);e.disabled=!t||t.disabled||(e.hasAttribute('data-sel')&&!sel)});
@@ -2429,13 +2435,31 @@ var saveHandle=null;
 /* ---- Autosave, crash recovery and recent files ---- */
 function idbOpen(){return new Promise(function(res,rej){if(!window.indexedDB){rej(new Error('no idb'));return}var r=indexedDB.open('papaya-db',2);r.onupgradeneeded=function(){var d=r.result;if(!d.objectStoreNames.contains('recovery'))d.createObjectStore('recovery');if(!d.objectStoreNames.contains('recent'))d.createObjectStore('recent');if(!d.objectStoreNames.contains('gallery'))d.createObjectStore('gallery')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
 function idbDo(store,mode,fn){return idbOpen().then(function(d){return new Promise(function(res,rej){var t=d.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=function(){res(q&&q.result);d.close()};t.onerror=t.onabort=function(){rej(t.error);d.close()}})})}
-function recClear(){try{idbDo('recovery','readwrite',function(s){return s.delete('latest')}).catch(function(){})}catch(e){}}
+/* every open window keeps its own recovery copy, so two lessons open at once never overwrite or delete each other's */
+var RECID='w'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),recSig=null,recWarned=false,recAt=0,recNow=Promise.resolve();
+/* a lock held for as long as this window lives: a copy whose window still has its lock is not lost work, so it is not offered */
+try{if(navigator.locks)navigator.locks.request('papaya-rec-'+RECID,function(){return new Promise(function(){})}).catch(function(){})}catch(e){}
+function recDrop(k){return idbDo('recovery','readwrite',function(s){return s.delete(k)}).catch(function(){})}
+function recClear(){recSig=null;recNow.then(function(){if(!dirty)recDrop(RECID)})}
+async function recList(){var live={},o=[];try{if(navigator.locks)((await navigator.locks.query()).held||[]).forEach(function(l){if(/^papaya-rec-/.test(l.name))live[l.name.slice(11)]=1})}catch(e){}
+  var keys=await idbDo('recovery','readonly',function(s){return s.getAllKeys()});for(var i=0;i<keys.length;i++){if(live[keys[i]]||keys[i]===RECID)continue;var v=await idbDo('recovery','readonly',(function(k){return function(s){return s.get(k)}})(keys[i]));if(v&&v.blob)o.push({k:keys[i],v:v})}
+  o.sort(function(a,b){return b.v.time-a.v.time});
+  /* keep the ten newest */
+  o.splice(10).forEach(function(r){recDrop(r.k)});return o}
 var recBusy=false,ptrDown=false;
 document.addEventListener('pointerdown',function(){ptrDown=true},true);document.addEventListener('pointerup',function(){ptrDown=false},true);document.addEventListener('pointercancel',function(){ptrDown=false},true);
 async function recSave(force){return;
-  if(recBusy||!dirty||!pages.length||typeof dl!=='undefined'&&dl)return;if(!force&&(ptrDown||ted||present))return;
-  recBusy=true;try{var blob=await packNb(true);await idbDo('recovery','readwrite',function(s){return s.put({blob:blob,name:fname,time:Date.now(),pages:pages.length},'latest')})}catch(e){}recBusy=false}
-setInterval(function(){recSave(false)},45000);
+  if(recBusy||!dirty||!pages.length||typeof dl!=='undefined'&&dl)return;if(!force&&ptrDown)return;
+  recBusy=true;var fin;recNow=new Promise(function(r){fin=r});
+  try{commit();var sig=[fname,JSON.stringify(typeof WID!=='undefined'&&WID.persist||{})].concat(pages.map(function(p){return p.path+'\n'+p.str}));
+    if(!recSig||recSig.length!==sig.length||sig.some(function(x,i){return x!==recSig[i]})){var nm=fname,np=pages.length,blob=await packNb(true);
+      await idbDo('recovery','readwrite',function(s){return s.put({blob:blob,name:nm,time:Date.now(),pages:np},RECID)});recSig=sig;recWarned=false}
+    recAt=Date.now()}
+  catch(e){if(!recWarned){recWarned=true;say(e&&(e.name==='QuotaExceededError'||/quota|full/i.test(e.message||''))?'Autosave has stopped: this browser\'s storage is full. Save your lesson now to keep your changes.':'Autosave is not working in this browser, so save your lesson often.')}}
+  recBusy=false;fin()}
+/* about every 45 seconds, waiting for a quiet moment: not while a pointer is down or in the 2 seconds after typing or drawing */
+var recTouch=0;['pointerup','keydown'].forEach(function(n){document.addEventListener(n,function(){recTouch=Date.now()},true)});
+setInterval(function(){var n=Date.now();if(n-recAt>=45000&&(n-recTouch>2000||n-recAt>90000))recSave(false)},3000);
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')recSave(true)});
 function recAgo(t){var m=Math.round((Date.now()-t)/60000);if(m<1)return 'just now';if(m<60)return m+' minute'+(m===1?'':'s')+' ago';var h=Math.round(m/60);if(h<24)return h+' hour'+(h===1?'':'s')+' ago';return new Date(t).toLocaleDateString()}
 async function recentAdd(h){if(!h||!h.name)return;try{await idbDo('recent','readwrite',function(s){return s.put({name:h.name,handle:h,time:Date.now()},h.name)});var all=await recentList();if(all.length>8){await idbDo('recent','readwrite',function(s){all.slice(8).forEach(function(r){s.delete(r.name)})})}}catch(e){}}
@@ -2452,11 +2476,10 @@ async function recentDlg(){
   var c=document.createElement('button');c.textContent='Close';c.style.marginTop='8px';c.onclick=function(){$('dlg').classList.remove('open')};box.appendChild(c);$('dlg').classList.add('open')}
 async function startScreenExtras(){
   var em=$('empty');if(!em)return;
-  try{var rec=await idbDo('recovery','readonly',function(s){return s.get('latest')});
-    if(rec&&rec.blob&&!pages.length){var d=document.createElement('div');d.className='ecard recov';
+  try{if(!document.body.classList.contains('jotter'))(await recList()).forEach(function(it){var rec=it.v;if(pages.length)return;var d=document.createElement('div');d.className='ecard recov';
       d.innerHTML='<h3>Unsaved work found</h3><p style="margin:0 0 12px">“'+String(rec.name||'Untitled').replace(/[<>&]/g,'')+'” was open '+recAgo(rec.time)+' with '+rec.pages+' page'+(rec.pages===1?'':'s')+'. Papaya closed before it was saved.</p>';
-      var rb=document.createElement('button');rb.className='primary';rb.textContent='Restore it';rb.onclick=async function(){try{await load(new File([rec.blob],(rec.name||'Recovered')+'.notebook',{type:'application/octet-stream'}));saveHandle=null;dirty=true;setTitle();say('Restored. Save it to keep it.')}catch(e){say('Could not restore that copy: '+(e&&e.message||e))}};
-      var db=document.createElement('button');db.textContent='Discard';db.style.marginLeft='8px';db.onclick=function(){recClear();d.remove()};d.appendChild(rb);d.appendChild(db);em.appendChild(d)}}catch(e){}
+      var rb=document.createElement('button');rb.className='primary';rb.textContent='Restore it';rb.onclick=async function(){try{await load(new File([rec.blob],(rec.name||'Recovered')+'.notebook',{type:'application/octet-stream'}));if(!pages.length)throw new Error('the copy is empty');saveHandle=null;dirty=true;setTitle();say('Restored. Save it to keep it.');/* the old copy goes only once this window has its own */await recSave(true);if(recSig)recDrop(it.k)}catch(e){say('Could not restore that copy: '+(e&&e.message||e))}};
+      var db=document.createElement('button');db.textContent='Discard';db.style.marginLeft='8px';db.onclick=function(){recDrop(it.k);d.remove()};d.appendChild(rb);d.appendChild(db);em.appendChild(d)})}catch(e){}
   if(window.showOpenFilePicker){var L=await recentList();if(L.length&&!pages.length){var t=document.createElement('div');t.className='ecard recent';t.innerHTML='<h3>Recent files</h3>';L.slice(0,5).forEach(function(r){var b=document.createElement('button');b.type='button';b.className='rbtn';b.textContent=r.name+'  ·  '+recAgo(r.time);b.title=r.name;b.onclick=function(){openRecent(r)};t.appendChild(b)});em.appendChild(t)}}}
 window.__ready=Promise.resolve().then(startScreenExtras).catch(function(){});
 
@@ -3800,7 +3823,21 @@ var TIPBACK=null;
   var tsel=$('tsel');if(tsel)tsel.title='Hand: drag to move the page, tap an animated object';
   var em=$('empty');if(em){em.innerHTML='<div class="ecard welc jwel"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true" style="display:block;margin:0 auto 8px">'+(ic?ic.innerHTML:'')+'</svg><b>Papaya Jotter</b>Open the lesson your teacher gave you, or drop it here. You can write and highlight on it, but not change it.<p><button type="button" id="jopen2" class="primary">Open lesson&hellip;</button></p></div>'}
   $('jopen').onclick=function(){openFile()};var o2=$('jopen2');if(o2)o2.onclick=function(){openFile()};
-  async function jsave(one){if(!pages.length){say('Open a lesson first.');return}var all=pages;try{commit();say(one?'Making a PDF of this page…':'Making your PDF…');if(one)pages=[all[cur]];var data=await makePdf();pages=all;await saveFile({filename:(fname||'lesson')+(one?' - page '+(cur+1):'')+' - my work.pdf',data:data});say('Saved as a PDF.')}catch(e){pages=all;say(e&&e.code==='declined'?'Cancelled.':'Could not make the PDF: '+(e&&e.message||'unknown error'))}};
+  /* a pupil's work is the ink they have added: warn before it is lost, but not when a lesson has only been opened or looked at.
+     saved = each page's ink as it was when opened or last put in a PDF */
+  var saved={};
+  function inkOf(p){return ((p.str||'').match(/<[^>]*\sdata-pupil[^>]*>/g)||[]).join('')}
+  function jUnsaved(){try{if(svg&&!drag)commit()}catch(e){}return pages.some(function(p){return inkOf(p)!==(saved[p.path]||'')})}
+  function jSaved(L){L.forEach(function(x){saved[x[0]]=x[1]})}
+  function inkList(L){return L.map(function(p){return [p.path,inkOf(p)]})}
+  window.addEventListener('beforeunload',function(e){if(jUnsaved()){e.preventDefault();e.returnValue=''}});
+  function jAsk(){return new Promise(function(res){var box=$('dbox');box.innerHTML='<h3 style="margin:0 0 8px">You haven\'t saved your work</h3><p>If you open another lesson now, your writing on this one will be lost.</p>';
+    var no=document.createElement('button');no.className='primary';no.textContent='Go back';var ok=document.createElement('button');ok.textContent='Open anyway';ok.style.marginLeft='8px';box.appendChild(no);box.appendChild(ok);$('dlg').classList.add('open');
+    function end(v){$('dlg').classList.remove('open');res(v)}no.onclick=function(){end(false)};ok.onclick=function(){end(true)};no.focus()})}
+  /* installed last, around every way of opening a file (button, drop, PDF, PowerPoint, Word), so it is asked once and before anything is converted */
+  confirmLoseChanges=function(go){go()};
+  setTimeout(function(){var _jload=load;load=async function(){if(pages.length&&jUnsaved()&&!(await jAsk())){say('Your work is still here. Save it as a PDF to keep it.');return}var z=zip,r=await _jload.apply(this,arguments);if(zip!==z){saved={};jSaved(inkList(pages))}return r};},0);
+  async function jsave(one){if(!pages.length){say('Open a lesson first.');return}var all=pages;try{commit();var ink=inkList(one?[pages[cur]]:pages);say(one?'Making a PDF of this page…':'Making your PDF…');if(one)pages=[all[cur]];var data=await makePdf();pages=all;await saveFile({filename:(fname||'lesson')+(one?' - page '+(cur+1):'')+' - my work.pdf',data:data});jSaved(ink);say('Saved as a PDF.')}catch(e){pages=all;say(e&&e.code==='declined'?'Cancelled.':'Could not make the PDF: '+(e&&e.message||'unknown error'))}};
   $('jpdf').onclick=function(){jsave(false)};$('jpage').onclick=function(){jsave(true)};
   /* with no drawing tool, the mouse (or pen) drags the page instead of selecting or moving things */
   st.addEventListener('pointerdown',function(e){
